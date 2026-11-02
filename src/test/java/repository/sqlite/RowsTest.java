@@ -61,6 +61,11 @@ class RowsTest {
     }
 
     @Test
+    void formatOfNullIsNull() {
+        assertNull(Rows.format(null));
+    }
+
+    @Test
     void unexpectedNullThrowsMappingException() {
         assertThrows(MappingException.class, () -> select("NULL", rs -> Rows.text(rs, "v")));
     }

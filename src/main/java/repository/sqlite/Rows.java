@@ -15,8 +15,9 @@ final class Rows {
 
     private Rows() {}
 
+    /** A null time is written as SQL NULL, so the NOT NULL rule reports it instead of a NullPointerException. */
     static String format(LocalDateTime time) {
-        return time.format(TIMESTAMP);
+        return time == null ? null : time.format(TIMESTAMP);
     }
 
     static String text(ResultSet rs, String column) throws SQLException {
