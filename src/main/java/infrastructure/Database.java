@@ -1,0 +1,80 @@
+package infrastructure;
+
+import exception.DatabaseConnectionException;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+/** Owns the single SQLite connection of the app: opens the file, enables foreign keys, creates the tables. */
+public class Database implements AutoCloseable {
+    private static final String SCHEMA_RESOURCE = "/schema.sql";
+
+    @FunctionalInterface
+    private interface Step<T> {
+        T run() throws SQLException, IOException;
+    }
+
+    private final Connection connection;
+
+    public Database(String path) {
+        connection = guard("Cannot open database '" + path + "'",
+                () -> DriverManager.getConnection("jdbc:sqlite:" + path));
+        try {
+            guard("Cannot initialise database '" + path + "'", () -> {
+                execute("PRAGMA foreign_keys = ON");
+                for (String statement : schemaStatements()) execute(statement);
+                return null;
+            });
+        } catch (DatabaseConnectionException e) {
+            close();
+            throw e;
+        }
+    }
+
+    public Connection connection() {
+        return connection;
+    }
+
+    @Override
+    public void close() {
+        guard("Cannot close database", () -> {
+            connection.close();
+            return null;
+        });
+    }
+
+    private void execute(String sql) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
+    }
+
+    private static List<String> schemaStatements() throws IOException {
+        try (InputStream in = Objects.requireNonNull(Database.class.getResourceAsStream(SCHEMA_RESOURCE),
+                "schema.sql missing from the classpath")) {
+            String withoutComments = new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
+                    .filter(line -> !line.trim().startsWith("--"))
+                    .collect(Collectors.joining("\n"));
+            return Arrays.stream(withoutComments.split(";\\s*"))
+                    .map(String::trim)
+                    .toList();
+        }
+    }
+
+    private static <T> T guard(String message, Step<T> step) {
+        try {
+            return step.run();
+        } catch (SQLException | IOException e) {
+            throw new DatabaseConnectionException(message + ": " + e.getMessage(), e);
+        }
+    }
+}
