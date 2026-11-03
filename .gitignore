@@ -36,5 +36,7 @@ build/
 .vscode/
 
 ### Mac OS ###
-.DS_Storecheck.db
+.DS_Store
+check.db
 demo.db
+
