@@ -2,51 +2,31 @@ package transport;
 
 import domain.Item;
 import domain.ItemStatus;
-import domain.RentalStatus;
-import domain.User;
-import org.junit.jupiter.api.BeforeEach;
+import domain.Rental;
 import org.junit.jupiter.api.Test;
-import service.ItemService;
-import service.RentalService;
-import service.UserService;
-import support.InMemory;
+import support.ServiceTestBase;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
-import java.time.ZoneOffset;
+import java.sql.SQLException;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static support.InMemory.NOW;
 
-class ConsoleAppTest {
+class ConsoleAppTest extends ServiceTestBase {
 
-    private static final Clock CLOCK = Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
-
-    private InMemory.Items items;
-    private InMemory.Users users;
-    private InMemory.Rentals rentals;
-    private UserService userService;
-    private ItemService itemService;
-    private RentalService rentalService;
-
-    @BeforeEach
-    void setUp() {
-        items = new InMemory.Items();
-        users = new InMemory.Users();
-        rentals = new InMemory.Rentals(items);
-        users.stored.add(new User(1L, "denis", NOW)); // existing owner, id 1
-        userService = new UserService(users);
-        itemService = new ItemService(items, rentals);
-        rentalService = new RentalService(items, rentals, users, CLOCK);
-    }
+    private long ownerId;
 
     // ---------- start-up and menu ----------
 
     @Test
     void exitShowsMenuAndSaysGoodbye() {
+        owner();
+
         String output = run("5");
 
         assertTrue(output.contains("=== Rental tracker ==="));
@@ -55,26 +35,29 @@ class ConsoleAppTest {
     }
 
     @Test
-    void registersOwnerWhenNoAccountExistsAndRetriesOnEmptyUsername() {
-        users.stored.clear();
-
+    void registersOwnerWhenNoAccountExistsAndRetriesOnEmptyUsername() throws SQLException {
         String output = run("", "denis", "5");
 
         assertTrue(output.contains("Welcome! No account found yet."));
         assertTrue(output.contains("Error: Username cannot be empty."));
-        assertEquals(java.util.List.of("denis"), users.inserted);
+        assertEquals(1, count("users"));
+        assertEquals("denis", users.findFirst().orElseThrow().username());
         assertTrue(output.contains("Goodbye!"));
     }
 
     @Test
-    void existingOwnerIsNotCreatedAgain() {
+    void existingOwnerIsNotCreatedAgain() throws SQLException {
+        owner();
+
         run("5");
 
-        assertTrue(users.inserted.isEmpty());
+        assertEquals(1, count("users"));
     }
 
     @Test
     void unknownMenuChoiceAsksAgain() {
+        owner();
+
         String output = run("9", "5");
 
         assertTrue(output.contains("Please choose 1-5."));
@@ -83,38 +66,68 @@ class ConsoleAppTest {
 
     @Test
     void endOfInputLeavesCleanlyWithoutException() {
+        owner();
+
         assertDoesNotThrow(() -> run());
+    }
+
+    @Test
+    void unreadableInputLeavesCleanlyWithoutException() {
+        owner();
+        InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("keyboard unplugged");
+            }
+        };
+
+        assertDoesNotThrow(() -> new ConsoleApp(broken, new PrintStream(new ByteArrayOutputStream()),
+                userService, itemService, rentalService).run());
+    }
+
+    @Test
+    void databaseFailureIsReportedInsteadOfCrashing() {
+        db.close(); // every query now fails
+
+        String output = run("5");
+
+        assertTrue(output.contains("Error:"));
     }
 
     // ---------- list an item ----------
 
     @Test
-    void listItemAddsItemForOwner() {
+    void listItemStoresAvailableItemForOwner() throws SQLException {
+        owner();
+
         String output = run("1", "Ladder", "Aluminium", "10", "5");
 
         assertTrue(output.contains("Listed 'Ladder'."));
-        assertEquals(1, items.stored.size());
-        Item item = items.stored.get(1L);
-        assertEquals("Ladder", item.name());
-        assertEquals(10, item.costPerDay());
-        assertEquals(1L, item.ownerId());
+        assertEquals(1, count("listed_items"));
+        assertEquals("Ladder", row("SELECT item_name FROM listed_items").get("item_name"));
+        assertEquals(10, ((Number) row("SELECT cost_per_day FROM listed_items").get("cost_per_day")).intValue());
+        assertEquals("available", row("SELECT status FROM listed_items").get("status"));
     }
 
     @Test
-    void listItemRejectsNonNumericCost() {
+    void listItemRejectsNonNumericCost() throws SQLException {
+        owner();
+
         String output = run("1", "Ladder", "Aluminium", "abc", "5");
 
         assertTrue(output.contains("Error: Cost per day must be a whole number."));
-        assertTrue(items.stored.isEmpty());
+        assertEquals(0, count("listed_items"));
         assertTrue(output.contains("Goodbye!"));
     }
 
     @Test
-    void listItemShowsServiceErrorAndReturnsToMenu() {
+    void listItemShowsServiceErrorAndReturnsToMenu() throws SQLException {
+        owner();
+
         String output = run("1", "", "Aluminium", "10", "5");
 
         assertTrue(output.contains("Error: Item name cannot be empty."));
-        assertTrue(items.stored.isEmpty());
+        assertEquals(0, count("listed_items"));
         assertTrue(output.contains("Goodbye!"));
     }
 
@@ -122,6 +135,8 @@ class ConsoleAppTest {
 
     @Test
     void emptyInventoryShowsPlaceholder() {
+        owner();
+
         String output = run("2", "1", "5");
 
         assertTrue(output.contains("(nothing here)"));
@@ -130,8 +145,9 @@ class ConsoleAppTest {
 
     @Test
     void inventoryListsItemsWithStatus() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE));
-        items.put(item(2L, "Drill", ItemStatus.RENTED));
+        owner();
+        item("Ladder", ItemStatus.AVAILABLE);
+        item("Drill", ItemStatus.RENTED);
 
         String output = run("2", "3", "5");
 
@@ -143,46 +159,61 @@ class ConsoleAppTest {
 
     @Test
     void inventoryNonNumericChoiceAsksAgain() {
+        owner();
+
         String output = run("2", "abc", "1", "5");
 
         assertTrue(output.contains("Please enter a number from the list."));
     }
 
     @Test
-    void delistFromInventoryDetail() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE));
+    void inventoryNumberOutsideTheListAsksAgain() {
+        owner();
+        item("Ladder", ItemStatus.AVAILABLE);
+
+        String output = run("2", "9", "2", "5");
+
+        assertTrue(output.contains("Please enter a number from the list."));
+    }
+
+    @Test
+    void delistFromInventoryDetail() throws SQLException {
+        owner();
+        long id = item("Ladder", ItemStatus.AVAILABLE);
 
         String output = run("2", "1", "1", "2", "5");
 
         assertTrue(output.contains("Delisted."));
-        assertEquals(ItemStatus.UNLISTED, items.stored.get(1L).status());
+        assertEquals("unlisted", itemStatus(id));
     }
 
     @Test
-    void relistFromInventoryDetail() {
-        items.put(item(1L, "Ladder", ItemStatus.UNLISTED));
+    void relistFromInventoryDetail() throws SQLException {
+        owner();
+        long id = item("Ladder", ItemStatus.UNLISTED);
 
         String output = run("2", "1", "1", "2", "5");
 
         assertTrue(output.contains("Relisted."));
-        assertEquals(ItemStatus.AVAILABLE, items.stored.get(1L).status());
+        assertEquals("available", itemStatus(id));
     }
 
     @Test
-    void backFromItemDetailChangesNothing() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE));
+    void backFromItemDetailChangesNothing() throws SQLException {
+        owner();
+        long id = item("Ladder", ItemStatus.AVAILABLE);
 
         run("2", "1", "2", "2", "5");
 
-        assertEquals(ItemStatus.AVAILABLE, items.stored.get(1L).status());
-        assertTrue(items.statusUpdates.isEmpty());
+        assertEquals("available", itemStatus(id));
     }
 
     // ---------- pagination ----------
 
     @Test
     void secondPageShowsRemainingItemsAndPreviousPageOption() {
-        putSevenItems();
+        owner();
+        sevenItems();
 
         String output = run("2", "6", "4", "5");
 
@@ -193,7 +224,8 @@ class ConsoleAppTest {
 
     @Test
     void previousPageGoesBackToFirstPage() {
-        putSevenItems();
+        owner();
+        sevenItems();
 
         String output = run("2", "6", "3", "7", "5");
 
@@ -202,7 +234,8 @@ class ConsoleAppTest {
 
     @Test
     void negativeNumberOnFirstPageIsRejectedInsteadOfCrashing() {
-        putSevenItems();
+        owner();
+        sevenItems();
 
         String output = run("2", "-1", "7", "5");
 
@@ -213,41 +246,57 @@ class ConsoleAppTest {
     // ---------- record a rental ----------
 
     @Test
-    void rentOutAvailableItem() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE));
+    void rentOutAvailableItem() throws SQLException {
+        owner();
+        long id = item("Ladder", ItemStatus.AVAILABLE);
 
         String output = run("3", "1", "1", "Anna", "3", "1", "5");
 
         assertTrue(output.contains("Rented to Anna until 2026-01-04 12:00."));
-        assertEquals(ItemStatus.RENTED, items.stored.get(1L).status());
-        assertEquals(1, rentals.inserted.size());
+        assertEquals("rented", itemStatus(id));
+        assertEquals(1, count("rentals"));
+        assertNotNull(row("SELECT id FROM users WHERE username = ?", "Anna"));
     }
 
     @Test
-    void rentRejectsInvalidDurationAndReturnsToMenu() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE));
+    void rentRejectsInvalidDurationAndReturnsToMenu() throws SQLException {
+        owner();
+        item("Ladder", ItemStatus.AVAILABLE);
 
         String output = run("3", "1", "1", "Anna", "0", "5");
 
         assertTrue(output.contains("Error: Duration must be at least 1 day."));
-        assertTrue(rentals.inserted.isEmpty());
+        assertEquals(0, count("rentals"));
         assertTrue(output.contains("Goodbye!"));
     }
 
     @Test
-    void rentRejectsNonNumericDuration() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE));
+    void rentRejectsNonNumericDuration() throws SQLException {
+        owner();
+        item("Ladder", ItemStatus.AVAILABLE);
 
         String output = run("3", "1", "1", "Anna", "abc", "5");
 
         assertTrue(output.contains("Error: Duration in days must be a whole number."));
-        assertTrue(rentals.inserted.isEmpty());
+        assertEquals(0, count("rentals"));
+    }
+
+    @Test
+    void rentBackFromDetailChangesNothing() throws SQLException {
+        owner();
+        long id = item("Ladder", ItemStatus.AVAILABLE);
+
+        run("3", "1", "2", "2", "5");
+
+        assertEquals("available", itemStatus(id));
+        assertEquals(0, count("rentals"));
     }
 
     @Test
     void rentListOnlyContainsAvailableItems() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE));
-        items.put(item(2L, "Drill", ItemStatus.RENTED));
+        owner();
+        item("Ladder", ItemStatus.AVAILABLE);
+        item("Drill", ItemStatus.RENTED);
 
         String output = run("3", "2", "5");
 
@@ -259,40 +308,56 @@ class ConsoleAppTest {
     // ---------- confirm a return ----------
 
     @Test
-    void confirmReturnClosesRentalAndMakesItemAvailable() {
-        users.stored.add(new User(2L, "Anna", NOW));
-        items.put(item(1L, "Ladder", ItemStatus.RENTED));
-        rentals.add(10L, 1L, 2L, NOW.plusDays(2), RentalStatus.ACTIVE);
+    void confirmReturnClosesRentalAndMakesItemAvailable() throws SQLException {
+        owner();
+        long id = item("Ladder", ItemStatus.AVAILABLE);
+        Rental rental = rentalService.recordRental(id, "Anna", 2);
 
         String output = run("4", "1", "1", "1", "5");
 
         assertTrue(output.contains("Return confirmed."));
-        assertEquals(RentalStatus.CLOSED, rentals.stored.get(10L).status());
-        assertEquals(ItemStatus.AVAILABLE, items.stored.get(1L).status());
+        assertEquals("closed", row("SELECT status FROM rentals WHERE rental_id = ?", rental.id()).get("status"));
+        assertEquals("available", itemStatus(id));
     }
 
     @Test
-    void returnDetailShowsRenterAndDates() {
-        users.stored.add(new User(2L, "Anna", NOW));
-        items.put(item(1L, "Ladder", ItemStatus.RENTED));
-        rentals.add(10L, 1L, 2L, NOW.plusDays(2), RentalStatus.ACTIVE);
+    void returnDetailShowsRenterAndDatesWithoutChangingAnything() throws SQLException {
+        owner();
+        long id = item("Ladder", ItemStatus.AVAILABLE);
+        Rental rental = rentalService.recordRental(id, "Anna", 2);
 
         String output = run("4", "1", "2", "2", "5");
 
         assertTrue(output.contains("Anna"));
         assertTrue(output.contains("2026-01-01 12:00"));
         assertTrue(output.contains("2026-01-03 12:00"));
-        assertEquals(RentalStatus.ACTIVE, rentals.stored.get(10L).status());
+        assertEquals("active", row("SELECT status FROM rentals WHERE rental_id = ?", rental.id()).get("status"));
     }
 
     @Test
     void noActiveRentalsShowsPlaceholder() {
+        owner();
+
         String output = run("4", "1", "5");
 
         assertTrue(output.contains("(nothing here)"));
     }
 
     // ---------- helpers ----------
+
+    private void owner() {
+        ownerId = users.insert("denis").id();
+    }
+
+    private long item(String name, ItemStatus status) {
+        Item item = items.insert(ownerId, name, "Description", 10);
+        if (status != ItemStatus.AVAILABLE) items.updateStatus(item.id(), status);
+        return item.id();
+    }
+
+    private void sevenItems() {
+        for (int i = 1; i <= 7; i++) item("Item" + i, ItemStatus.AVAILABLE);
+    }
 
     private String run(String... lines) {
         String input = lines.length == 0 ? "" : String.join("\n", lines) + "\n";
@@ -303,18 +368,8 @@ class ConsoleAppTest {
         return bytes.toString(StandardCharsets.UTF_8);
     }
 
-    private static Item item(long id, String name, ItemStatus status) {
-        return new Item(id, 1L, name, "Description", 10, status, NOW);
-    }
-
-    private void putSevenItems() {
-        for (long i = 1; i <= 7; i++) {
-            items.put(item(i, "Item" + i, ItemStatus.AVAILABLE));
-        }
-    }
-
     private static int count(String text, String part) {
-        return text.split(java.util.regex.Pattern.quote(part), -1).length - 1;
+        return text.split(Pattern.quote(part), -1).length - 1;
     }
 }
 
