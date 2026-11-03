@@ -1,17 +1,37 @@
 package org.example;
 
-//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
-// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
-public class Main {
-    public static void main(String[] args) {
-        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
-        // to see how IntelliJ IDEA suggests fixing it.
-        System.out.printf("Hello and welcome!");
+import exception.DatabaseConnectionException;
+import infrastructure.Database;
+import repository.sqlite.SqliteItemRepository;
+import repository.sqlite.SqliteRentalRepository;
+import repository.sqlite.SqliteUserRepository;
+import service.ItemService;
+import service.RentalService;
+import service.UserService;
+import transport.ConsoleApp;
 
-        for (int i = 1; i <= 5; i++) {
-            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
-            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
-            System.out.println("i = " + i);
+import java.time.Clock;
+
+public class Main {
+    private static final String DEFAULT_DB_PATH = "app.db";
+
+    public static void main(String[] args) {
+        String path = args.length > 0 ? args[0] : DEFAULT_DB_PATH;
+
+        try (Database db = new Database(path)) {
+            SqliteUserRepository users = new SqliteUserRepository(db);
+            SqliteItemRepository items = new SqliteItemRepository(db);
+            SqliteRentalRepository rentals = new SqliteRentalRepository(db);
+
+            Clock clock = Clock.systemDefaultZone();
+            UserService userService = new UserService(users);
+            ItemService itemService = new ItemService(items, rentals);
+            RentalService rentalService = new RentalService(items, rentals, users, clock);
+
+            new ConsoleApp(System.in, System.out, userService, itemService, rentalService).run();
+        } catch (DatabaseConnectionException e) {
+            System.err.println("Error: " + e.getMessage());
+            System.exit(1);
         }
     }
 }
