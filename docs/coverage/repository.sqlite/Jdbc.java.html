@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Jdbc.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">rental_tracker</a> &gt; <a href="index.source.html" class="el_package">repository.sqlite</a> &gt; <span class="el_source">Jdbc.java</span></div><h1>Jdbc.java</h1><pre class="source lang-java linenums">package repository.sqlite;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/** Runs prepared statements for the repositories; every SQLException leaves here as a typed exception. */
+final class Jdbc {
+
+    @FunctionalInterface
+    interface Binder {
+        void bind(PreparedStatement ps) throws SQLException;
+    }
+
+    @FunctionalInterface
+    interface Mapper&lt;T&gt; {
+        T map(ResultSet rs) throws SQLException;
+    }
+
+    private final Connection connection;
+
+<span class="fc" id="L27">    Jdbc(Connection connection) {</span>
+<span class="fc" id="L28">        this.connection = connection;</span>
+<span class="fc" id="L29">    }</span>
+
+    &lt;T&gt; List&lt;T&gt; list(String action, String sql, Binder binder, Mapper&lt;T&gt; mapper) {
+<span class="fc" id="L32">        try (PreparedStatement ps = connection.prepareStatement(sql)) {</span>
+<span class="fc" id="L33">            binder.bind(ps);</span>
+<span class="fc" id="L34">            try (ResultSet rs = ps.executeQuery()) {</span>
+<span class="fc" id="L35">                List&lt;T&gt; rows = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L36" title="All 2 branches covered.">                while (rs.next()) rows.add(mapper.map(rs));</span>
+<span class="fc" id="L37">                return rows;</span>
+            }
+<span class="fc" id="L39">        } catch (SQLException e) {</span>
+<span class="fc" id="L40">            throw SqlErrors.translate(action, e);</span>
+        }
+    }
+
+    &lt;T&gt; Optional&lt;T&gt; first(String action, String sql, Binder binder, Mapper&lt;T&gt; mapper) {
+<span class="fc" id="L45">        return list(action, sql, binder, mapper).stream().findFirst();</span>
+    }
+
+    /** Runs an INSERT and returns the generated row id. */
+    long insert(String action, String sql, Binder binder) {
+<span class="fc" id="L50">        try (PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {</span>
+<span class="fc" id="L51">            binder.bind(ps);</span>
+<span class="fc" id="L52">            ps.executeUpdate();</span>
+<span class="fc" id="L53">            try (ResultSet keys = ps.getGeneratedKeys()) {</span>
+<span class="fc" id="L54">                keys.next();</span>
+<span class="fc" id="L55">                return keys.getLong(1);</span>
+            }
+<span class="fc" id="L57">        } catch (SQLException e) {</span>
+<span class="fc" id="L58">            throw SqlErrors.translate(action, e);</span>
+        }
+    }
+
+    /** Runs an UPDATE and returns how many rows it changed. */
+    int update(String action, String sql, Binder binder) {
+<span class="fc" id="L64">        try (PreparedStatement ps = connection.prepareStatement(sql)) {</span>
+<span class="fc" id="L65">            binder.bind(ps);</span>
+<span class="fc" id="L66">            return ps.executeUpdate();</span>
+<span class="fc" id="L67">        } catch (SQLException e) {</span>
+<span class="fc" id="L68">            throw SqlErrors.translate(action, e);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

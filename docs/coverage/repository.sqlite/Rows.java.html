@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Rows.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">rental_tracker</a> &gt; <a href="index.source.html" class="el_package">repository.sqlite</a> &gt; <span class="el_source">Rows.java</span></div><h1>Rows.java</h1><pre class="source lang-java linenums">package repository.sqlite;
+
+import exception.MappingException;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.function.Function;
+
+/** Typed column readers: a value that doesn't fit its domain field throws MappingException instead of guessing. */
+final class Rows {
+<span class="fc" id="L14">    static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern(&quot;yyyy-MM-dd HH:mm:ss&quot;);</span>
+
+    private Rows() {}
+
+    /** A null time is written as SQL NULL, so the NOT NULL rule reports it instead of a NullPointerException. */
+    static String format(LocalDateTime time) {
+<span class="fc bfc" id="L20" title="All 2 branches covered.">        return time == null ? null : time.format(TIMESTAMP);</span>
+    }
+
+    static String text(ResultSet rs, String column) throws SQLException {
+<span class="fc" id="L24">        String value = rs.getString(column);</span>
+<span class="fc bfc" id="L25" title="All 2 branches covered.">        if (value == null) throw new MappingException(&quot;Column '&quot; + column + &quot;' is unexpectedly NULL&quot;, null);</span>
+<span class="fc" id="L26">        return value;</span>
+    }
+
+    static long longValue(ResultSet rs, String column) throws SQLException {
+<span class="fc" id="L30">        Object value = rs.getObject(column);</span>
+<span class="fc bfc" id="L31" title="All 4 branches covered.">        if (value instanceof Integer || value instanceof Long) return ((Number) value).longValue();</span>
+<span class="fc" id="L32">        throw new MappingException(&quot;Column '&quot; + column + &quot;' is not an integer: &quot; + value, null);</span>
+    }
+
+    static int intValue(ResultSet rs, String column) throws SQLException {
+<span class="fc" id="L36">        long value = longValue(rs, column);</span>
+        try {
+<span class="fc" id="L38">            return Math.toIntExact(value);</span>
+<span class="fc" id="L39">        } catch (ArithmeticException e) {</span>
+<span class="fc" id="L40">            throw new MappingException(&quot;Column '&quot; + column + &quot;' is out of int range: &quot; + value, e);</span>
+        }
+    }
+
+    static LocalDateTime time(ResultSet rs, String column) throws SQLException {
+<span class="fc" id="L45">        String value = text(rs, column);</span>
+        try {
+<span class="fc" id="L47">            return LocalDateTime.parse(value, TIMESTAMP);</span>
+<span class="fc" id="L48">        } catch (DateTimeParseException e) {</span>
+<span class="fc" id="L49">            throw new MappingException(&quot;Column '&quot; + column + &quot;' is not a timestamp: &quot; + value, e);</span>
+        }
+    }
+
+    static LocalDateTime optionalTime(ResultSet rs, String column) throws SQLException {
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        return rs.getString(column) == null ? null : time(rs, column);</span>
+    }
+
+    static &lt;E extends Enum&lt;E&gt;&gt; E status(ResultSet rs, String column, Function&lt;String, E&gt; fromDb) throws SQLException {
+<span class="fc" id="L58">        String value = text(rs, column);</span>
+        try {
+<span class="fc" id="L60">            return fromDb.apply(value);</span>
+<span class="fc" id="L61">        } catch (IllegalArgumentException e) {</span>
+<span class="fc" id="L62">            throw new MappingException(&quot;Column '&quot; + column + &quot;' has unknown status: &quot; + value, e);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

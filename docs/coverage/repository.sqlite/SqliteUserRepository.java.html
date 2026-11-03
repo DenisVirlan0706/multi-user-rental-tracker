@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SqliteUserRepository.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">rental_tracker</a> &gt; <a href="index.source.html" class="el_package">repository.sqlite</a> &gt; <span class="el_source">SqliteUserRepository.java</span></div><h1>SqliteUserRepository.java</h1><pre class="source lang-java linenums">package repository.sqlite;
+
+import domain.User;
+import exception.NotFoundException;
+import infrastructure.Database;
+import repository.UserRepository;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Optional;
+
+public class SqliteUserRepository implements UserRepository {
+    private static final String SELECT = &quot;SELECT id, username, created_at FROM users&quot;;
+
+    private final Jdbc jdbc;
+
+<span class="fc" id="L17">    public SqliteUserRepository(Database db) {</span>
+<span class="fc" id="L18">        this.jdbc = new Jdbc(db.connection());</span>
+<span class="fc" id="L19">    }</span>
+
+    @Override
+    public User insert(String username) {
+<span class="fc" id="L23">        long id = jdbc.insert(&quot;Insert user '&quot; + username + &quot;'&quot;,</span>
+                &quot;INSERT INTO users (username) VALUES (?)&quot;,
+<span class="fc" id="L25">                ps -&gt; ps.setString(1, username));</span>
+<span class="fc" id="L26">        return findById(id);</span>
+    }
+
+    @Override
+    public User findById(long id) {
+<span class="fc" id="L31">        return jdbc.first(&quot;Find user &quot; + id, SELECT + &quot; WHERE id = ?&quot;, ps -&gt; ps.setLong(1, id), this::map)</span>
+<span class="fc" id="L32">                .orElseThrow(() -&gt; new NotFoundException(&quot;User &quot; + id + &quot; not found&quot;));</span>
+    }
+
+    @Override
+    public Optional&lt;User&gt; findByUsername(String username) {
+<span class="fc" id="L37">        return jdbc.first(&quot;Find user '&quot; + username + &quot;'&quot;, SELECT + &quot; WHERE username = ?&quot;,</span>
+<span class="fc" id="L38">                ps -&gt; ps.setString(1, username), this::map);</span>
+    }
+
+    /** The account created on first launch: the oldest user row. */
+    @Override
+    public Optional&lt;User&gt; findFirst() {
+<span class="fc" id="L44">        return jdbc.first(&quot;Find first user&quot;, SELECT + &quot; ORDER BY id LIMIT 1&quot;, ps -&gt; {}, this::map);</span>
+    }
+
+    private User map(ResultSet rs) throws SQLException {
+<span class="fc" id="L48">        return new User(Rows.longValue(rs, &quot;id&quot;), Rows.text(rs, &quot;username&quot;), Rows.time(rs, &quot;created_at&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>
