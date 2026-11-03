@@ -25,6 +25,6 @@ rental_tracker,domain,ItemStatus,0,63,0,13,0,8,0,11,0,4
 rental_tracker,domain,User,0,12,0,0,0,1,0,1,0,1
 rental_tracker,domain,RentalStatus,0,25,0,0,0,4,0,3,0,3
 rental_tracker,domain,Rental,0,24,0,0,0,1,0,1,0,1
-rental_tracker,domain,Item,17,24,0,0,1,1,1,1,1,1
+rental_tracker,domain,Item,0,24,0,0,0,1,0,1,0,1
 rental_tracker,transport,ConsoleApp,0,748,0,50,0,120,0,46,0,19
 rental_tracker,org.example,Main,0,81,0,2,0,16,0,5,0,4
