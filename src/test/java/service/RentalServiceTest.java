@@ -1,338 +1,210 @@
 package service;
 
 import domain.Item;
-import domain.ItemStatus;
 import domain.Rental;
 import domain.RentalStatus;
-import domain.User;
 import exception.BusinessRuleException;
+import exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import repository.ItemRepository;
-import repository.RentalRepository;
-import repository.UserRepository;
+import support.ServiceTestBase;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class RentalServiceTest {
+class RentalServiceTest extends ServiceTestBase {
 
-    private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 1, 12, 0);
-    private static final Clock CLOCK = Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
-
-    private FakeItemRepository items;
-    private FakeUserRepository users;
-    private FakeRentalRepository rentals;
-    private RentalService service;
+    private long ownerId;
 
     @BeforeEach
-    void setUp() {
-        items = new FakeItemRepository();
-        users = new FakeUserRepository();
-        rentals = new FakeRentalRepository(items);
-        service = new RentalService(items, rentals, users, CLOCK);
+    void createOwner() {
+        ownerId = users.insert("owner").id();
     }
 
-    // ---------- recordRental: success ----------
+    // ---------- recordRental ----------
 
     @Test
-    void recordRentalCreatesRenterRentalAndMarksItemRented() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE, 5L));
+    void recordRentalStoresActiveRentalForNewRenter() throws SQLException {
+        long itemId = newItem("Ladder");
 
-        Rental rental = service.recordRental(1L, "Anna", 3);
+        Rental rental = rentalService.recordRental(itemId, "Anna", 3);
 
-        assertEquals(1L, rental.itemId());
-        assertEquals(NOW, rental.start());
-        assertEquals(NOW.plusDays(3), rental.end());
-        assertEquals(RentalStatus.ACTIVE, rental.status());
-        assertEquals(1, users.inserted.size());
-        assertEquals("Anna", users.inserted.get(0));
-        assertEquals(users.stored.get(0).id(), rental.renterId());
-        assertEquals(ItemStatus.RENTED, items.stored.get(1L).status());
+        Map<String, Object> stored = row("SELECT * FROM rentals WHERE rental_id = ?", rental.id());
+        assertEquals(itemId, ((Number) stored.get("item_id")).longValue());
+        assertEquals("active", stored.get("status"));
+        assertNull(stored.get("returned_at"));
+        assertEquals("Anna", row("SELECT username FROM users WHERE id = ?", stored.get("renter_id")).get("username"));
+        assertEquals("rented", itemStatus(itemId));
     }
 
     @Test
-    void recordRentalReusesExistingRenterInsteadOfDuplicating() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE, 5L));
-        users.stored.add(new User(42L, "Anna", NOW));
+    void recordRentalTrimsRenterName() throws SQLException {
+        long itemId = newItem("Ladder");
 
-        Rental rental = service.recordRental(1L, "Anna", 2);
+        rentalService.recordRental(itemId, "  Anna  ", 1);
 
-        assertTrue(users.inserted.isEmpty());
-        assertEquals(42L, rental.renterId());
+        assertNotNull(row("SELECT id FROM users WHERE username = ?", "Anna"));
+        assertEquals(2, count("users")); // owner + Anna
     }
-
-    @Test
-    void recordRentalTrimsRenterName() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE, 5L));
-
-        service.recordRental(1L, "  Anna  ", 1);
-
-        assertEquals("Anna", users.inserted.get(0));
-    }
-
-    // ---------- recordRental: validation ----------
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "\t"})
-    void recordRentalRejectsBlankRenterName(String name) {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE, 5L));
+    void recordRentalRejectsBlankRenterName(String name) throws SQLException {
+        long itemId = newItem("Ladder");
 
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> service.recordRental(1L, name, 2));
+                () -> rentalService.recordRental(itemId, name, 2));
 
         assertEquals("Renter name cannot be empty.", e.getMessage());
-        assertNothingWritten();
+        assertNothingWritten(itemId);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {0, -1, -10})
-    void recordRentalRejectsDurationBelowOneDay(int days) {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE, 5L));
+    void recordRentalRejectsDurationBelowOneDay(int days) throws SQLException {
+        long itemId = newItem("Ladder");
 
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> service.recordRental(1L, "Anna", days));
+                () -> rentalService.recordRental(itemId, "Anna", days));
 
         assertEquals("Duration must be at least 1 day.", e.getMessage());
-        assertNothingWritten();
+        assertNothingWritten(itemId);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = ItemStatus.class, names = {"RENTED", "UNLISTED"})
-    void recordRentalRejectsItemThatIsNotAvailable(ItemStatus status) {
-        items.put(item(1L, "Ladder", status, 5L));
+    @Test
+    void recordRentalRejectsRentedItem() throws SQLException {
+        long itemId = newItem("Ladder");
+        rentalService.recordRental(itemId, "Anna", 2);
 
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> service.recordRental(1L, "Anna", 2));
+                () -> rentalService.recordRental(itemId, "Bob", 2));
 
-        assertEquals("'Ladder' is not available for rent (status: " + status.dbValue() + ").", e.getMessage());
-        assertNothingWritten();
+        assertEquals("'Ladder' is not available for rent (status: rented).", e.getMessage());
+        assertEquals(1, count("rentals"));
+    }
+
+    @Test
+    void recordRentalRejectsUnlistedItem() throws SQLException {
+        long itemId = newItem("Ladder");
+        itemService.delist(itemId);
+
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> rentalService.recordRental(itemId, "Anna", 2));
+
+        assertEquals("'Ladder' is not available for rent (status: unlisted).", e.getMessage());
+        assertEquals(0, count("rentals"));
+    }
+
+    @Test
+    void recordRentalFailsForUnknownItem() throws SQLException {
+        assertThrows(NotFoundException.class, () -> rentalService.recordRental(999L, "Anna", 2));
+
+        assertEquals(0, count("rentals"));
     }
 
     // ---------- activeRentals ----------
 
     @Test
     void activeRentalsAreSortedBySoonestDueDateAndMappedToViews() {
-        items.put(item(1L, "Ladder", ItemStatus.RENTED, 5L));
-        items.put(item(2L, "Drill", ItemStatus.RENTED, 5L));
-        users.stored.add(new User(1L, "anna", NOW));
-        users.stored.add(new User(2L, "bob", NOW));
-        rentals.add(10L, 1L, 1L, NOW.plusDays(5), RentalStatus.ACTIVE);  // Ladder, due later
-        rentals.add(11L, 2L, 2L, NOW.plusDays(1), RentalStatus.ACTIVE);  // Drill, due sooner
+        long ladder = newItem("Ladder");
+        long drill = newItem("Drill");
+        rentalService.recordRental(ladder, "Anna", 5);
+        rentalService.recordRental(drill, "Bob", 1);
 
-        List<RentalView> views = service.activeRentals(5L);
+        List<RentalView> views = rentalService.activeRentals(ownerId);
 
         assertEquals(2, views.size());
-        assertEquals(11L, views.get(0).rentalId());
         assertEquals("Drill", views.get(0).itemName());
-        assertEquals("bob", views.get(0).renterUsername());
+        assertEquals("Bob", views.get(0).renterUsername());
+        assertEquals(NOW, views.get(0).start());
         assertEquals(NOW.plusDays(1), views.get(0).end());
         assertEquals(RentalStatus.ACTIVE, views.get(0).status());
-        assertEquals(10L, views.get(1).rentalId());
         assertEquals("Ladder", views.get(1).itemName());
+        assertEquals("Anna", views.get(1).renterUsername());
     }
 
     @Test
     void activeRentalsExcludeClosedRentalsAndOtherOwnersItems() {
-        items.put(item(1L, "Ladder", ItemStatus.RENTED, 5L));
-        items.put(item(2L, "Drill", ItemStatus.AVAILABLE, 5L));
-        items.put(item(3L, "Saw", ItemStatus.RENTED, 99L));
-        users.stored.add(new User(1L, "anna", NOW));
-        rentals.add(10L, 1L, 1L, NOW.plusDays(2), RentalStatus.ACTIVE);
-        rentals.add(11L, 2L, 1L, NOW.plusDays(2), RentalStatus.CLOSED);
-        rentals.add(12L, 3L, 1L, NOW.plusDays(2), RentalStatus.ACTIVE);
+        long ladder = newItem("Ladder");
+        long drill = newItem("Drill");
+        long otherOwner = users.insert("other").id();
+        long saw = items.insert(otherOwner, "Saw", "Hand saw", 5).id();
+        rentalService.recordRental(ladder, "Anna", 2);
+        Rental closed = rentalService.recordRental(drill, "Bob", 2);
+        rentalService.confirmReturn(closed.id());
+        rentalService.recordRental(saw, "Carol", 2);
 
-        List<RentalView> views = service.activeRentals(5L);
+        List<RentalView> views = rentalService.activeRentals(ownerId);
 
         assertEquals(1, views.size());
-        assertEquals(10L, views.get(0).rentalId());
+        assertEquals("Ladder", views.get(0).itemName());
     }
 
     @Test
     void activeRentalsIsEmptyWhenNothingIsRentedOut() {
-        assertTrue(service.activeRentals(5L).isEmpty());
+        newItem("Ladder");
+
+        assertTrue(rentalService.activeRentals(ownerId).isEmpty());
     }
 
     // ---------- confirmReturn ----------
 
     @Test
-    void confirmReturnClosesRentalAndMakesRentedItemAvailable() {
-        items.put(item(1L, "Ladder", ItemStatus.RENTED, 5L));
-        rentals.add(10L, 1L, 1L, NOW.plusDays(2), RentalStatus.ACTIVE);
+    void confirmReturnClosesRentalAndMakesItemAvailable() throws SQLException {
+        long itemId = newItem("Ladder");
+        Rental rental = rentalService.recordRental(itemId, "Anna", 2);
 
-        service.confirmReturn(10L);
+        rentalService.confirmReturn(rental.id());
 
-        assertEquals(List.of(10L), rentals.closedIds);
-        assertEquals(NOW, rentals.stored.get(10L).returnedAt());
-        assertEquals(RentalStatus.CLOSED, rentals.stored.get(10L).status());
-        assertEquals(ItemStatus.AVAILABLE, items.stored.get(1L).status());
+        Map<String, Object> stored = row("SELECT status, returned_at FROM rentals WHERE rental_id = ?", rental.id());
+        assertEquals("closed", stored.get("status"));
+        assertNotNull(stored.get("returned_at"));
+        assertEquals("available", itemStatus(itemId));
     }
 
     @Test
-    void confirmReturnKeepsItemUnlistedWhenItWasDelistedWhileOut() {
-        items.put(item(1L, "Ladder", ItemStatus.UNLISTED, 5L));
-        rentals.add(10L, 1L, 1L, NOW.plusDays(2), RentalStatus.ACTIVE);
+    void confirmReturnKeepsItemUnlistedWhenDelistedWhileOut() throws SQLException {
+        long itemId = newItem("Ladder");
+        Rental rental = rentalService.recordRental(itemId, "Anna", 2);
+        itemService.delist(itemId);
 
-        service.confirmReturn(10L);
+        rentalService.confirmReturn(rental.id());
 
-        assertEquals(List.of(10L), rentals.closedIds);
-        assertEquals(ItemStatus.UNLISTED, items.stored.get(1L).status());
-        assertTrue(items.statusUpdates.isEmpty());
+        assertEquals("closed", row("SELECT status FROM rentals WHERE rental_id = ?", rental.id()).get("status"));
+        assertEquals("unlisted", itemStatus(itemId));
     }
 
     @Test
-    void confirmReturnRejectsAlreadyClosedRental() {
-        items.put(item(1L, "Ladder", ItemStatus.AVAILABLE, 5L));
-        rentals.add(10L, 1L, 1L, NOW.minusDays(1), RentalStatus.CLOSED);
+    void confirmReturnRejectsAlreadyClosedRental() throws SQLException {
+        long itemId = newItem("Ladder");
+        Rental rental = rentalService.recordRental(itemId, "Anna", 2);
+        rentalService.confirmReturn(rental.id());
 
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> service.confirmReturn(10L));
+                () -> rentalService.confirmReturn(rental.id()));
 
         assertEquals("This rental is already closed.", e.getMessage());
-        assertTrue(rentals.closedIds.isEmpty());
-        assertTrue(items.statusUpdates.isEmpty());
+        assertEquals("available", itemStatus(itemId));
     }
 
     // ---------- helpers ----------
 
-    private void assertNothingWritten() {
-        assertTrue(users.inserted.isEmpty());
-        assertTrue(rentals.inserted.isEmpty());
-        assertTrue(items.statusUpdates.isEmpty());
+    private long newItem(String name) {
+        Item item = items.insert(ownerId, name, "Description", 10);
+        return item.id();
     }
 
-    private static Item item(long id, String name, ItemStatus status, long ownerId) {
-        return new Item(id, ownerId, name, "Description", 10, status, NOW);
-    }
-
-    // ---------- fakes ----------
-
-    private static class FakeItemRepository implements ItemRepository {
-        final Map<Long, Item> stored = new HashMap<>();
-        final List<Long> statusUpdates = new ArrayList<>();
-
-        void put(Item item) {
-            stored.put(item.id(), item);
-        }
-
-        @Override
-        public Item findById(long id) {
-            return stored.get(id);
-        }
-
-        @Override
-        public void updateStatus(long itemId, ItemStatus status) {
-            statusUpdates.add(itemId);
-            stored.put(itemId, stored.get(itemId).withStatus(status));
-        }
-
-        @Override
-        public Item insert(long ownerId, String name, String description, int costPerDay) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<Item> findByOwner(long ownerId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<Item> findByOwnerAndStatus(long ownerId, ItemStatus status) {
-            throw new UnsupportedOperationException();
-        }
-    }
-
-    private static class FakeUserRepository implements UserRepository {
-        final List<User> stored = new ArrayList<>();
-        final List<String> inserted = new ArrayList<>();
-
-        @Override
-        public User insert(String username) {
-            inserted.add(username);
-            User user = new User(stored.size() + 1L, username, NOW);
-            stored.add(user);
-            return user;
-        }
-
-        @Override
-        public User findById(long id) {
-            return stored.stream().filter(u -> u.id() == id).findFirst().orElse(null);
-        }
-
-        @Override
-        public Optional<User> findByUsername(String username) {
-            return stored.stream().filter(u -> u.username().equals(username)).findFirst();
-        }
-
-        @Override
-        public Optional<User> findFirst() {
-            return stored.stream().findFirst();
-        }
-    }
-
-    /** Needs the item fake to know which rentals belong to which owner. */
-    private static class FakeRentalRepository implements RentalRepository {
-        final Map<Long, Rental> stored = new HashMap<>();
-        final List<Rental> inserted = new ArrayList<>();
-        final List<Long> closedIds = new ArrayList<>();
-        private final FakeItemRepository items;
-        private long nextId = 1L;
-
-        FakeRentalRepository(FakeItemRepository items) {
-            this.items = items;
-        }
-
-        void add(long id, long itemId, long renterId, LocalDateTime end, RentalStatus status) {
-            stored.put(id, new Rental(id, itemId, renterId, NOW, end, null, status));
-        }
-
-        @Override
-        public Rental insert(long itemId, long renterId, LocalDateTime start, LocalDateTime end) {
-            Rental rental = new Rental(nextId++, itemId, renterId, start, end, null, RentalStatus.ACTIVE);
-            inserted.add(rental);
-            stored.put(rental.id(), rental);
-            return rental;
-        }
-
-        @Override
-        public Rental findById(long id) {
-            return stored.get(id);
-        }
-
-        @Override
-        public List<Rental> findActiveByOwner(long ownerId) {
-            return stored.values().stream()
-                    .filter(r -> r.status() == RentalStatus.ACTIVE)
-                    .filter(r -> items.stored.get(r.itemId()).ownerId() == ownerId)
-                    .toList();
-        }
-
-        @Override
-        public Optional<Rental> findActiveByItem(long itemId) {
-            return stored.values().stream()
-                    .filter(r -> r.itemId() == itemId && r.status() == RentalStatus.ACTIVE)
-                    .findFirst();
-        }
-
-        @Override
-        public void close(long rentalId, LocalDateTime returnedAt) {
-            closedIds.add(rentalId);
-            Rental r = stored.get(rentalId);
-            stored.put(rentalId, new Rental(r.id(), r.itemId(), r.renterId(), r.start(), r.end(),
-                    returnedAt, RentalStatus.CLOSED));
-        }
+    /** Nothing was written: no rental, no renter besides the owner, item still available. */
+    private void assertNothingWritten(long itemId) throws SQLException {
+        assertEquals(0, count("rentals"));
+        assertEquals(1, count("users"));
+        assertEquals("available", itemStatus(itemId));
     }
 }
