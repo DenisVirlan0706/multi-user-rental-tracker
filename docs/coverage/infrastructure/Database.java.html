@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Database.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">rental_tracker</a> &gt; <a href="index.source.html" class="el_package">infrastructure</a> &gt; <span class="el_source">Database.java</span></div><h1>Database.java</h1><pre class="source lang-java linenums">package infrastructure;
+
+import exception.DatabaseConnectionException;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+/** Owns the single SQLite connection of the app: opens the file, enables foreign keys, creates the tables. */
+public class Database implements AutoCloseable {
+    private static final String SCHEMA_RESOURCE = &quot;/schema.sql&quot;;
+
+    @FunctionalInterface
+    private interface Step&lt;T&gt; {
+        T run() throws SQLException, IOException;
+    }
+
+    private final Connection connection;
+
+<span class="fc" id="L28">    public Database(String path) {</span>
+<span class="fc" id="L29">        connection = guard(&quot;Cannot open database '&quot; + path + &quot;'&quot;,</span>
+<span class="fc" id="L30">                () -&gt; DriverManager.getConnection(&quot;jdbc:sqlite:&quot; + path));</span>
+        try {
+<span class="fc" id="L32">            guard(&quot;Cannot initialise database '&quot; + path + &quot;'&quot;, () -&gt; {</span>
+<span class="fc" id="L33">                execute(&quot;PRAGMA foreign_keys = ON&quot;);</span>
+<span class="fc bfc" id="L34" title="All 2 branches covered.">                for (String statement : schemaStatements()) execute(statement);</span>
+<span class="fc" id="L35">                return null;</span>
+            });
+<span class="fc" id="L37">        } catch (DatabaseConnectionException e) {</span>
+<span class="fc" id="L38">            close();</span>
+<span class="fc" id="L39">            throw e;</span>
+<span class="fc" id="L40">        }</span>
+<span class="fc" id="L41">    }</span>
+
+    public Connection connection() {
+<span class="fc" id="L44">        return connection;</span>
+    }
+
+    @Override
+    public void close() {
+<span class="fc" id="L49">        guard(&quot;Cannot close database&quot;, () -&gt; {</span>
+<span class="fc" id="L50">            connection.close();</span>
+<span class="fc" id="L51">            return null;</span>
+        });
+<span class="fc" id="L53">    }</span>
+
+    private void execute(String sql) throws SQLException {
+<span class="fc" id="L56">        try (Statement statement = connection.createStatement()) {</span>
+<span class="fc" id="L57">            statement.execute(sql);</span>
+        }
+<span class="fc" id="L59">    }</span>
+
+    private static List&lt;String&gt; schemaStatements() throws IOException {
+<span class="fc" id="L62">        try (InputStream in = Objects.requireNonNull(Database.class.getResourceAsStream(SCHEMA_RESOURCE),</span>
+                &quot;schema.sql missing from the classpath&quot;)) {
+<span class="fc" id="L64">            String withoutComments = new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">                    .filter(line -&gt; !line.trim().startsWith(&quot;--&quot;))</span>
+<span class="fc" id="L66">                    .collect(Collectors.joining(&quot;\n&quot;));</span>
+<span class="fc" id="L67">            return Arrays.stream(withoutComments.split(&quot;;\\s*&quot;))</span>
+<span class="fc" id="L68">                    .map(String::trim)</span>
+<span class="fc" id="L69">                    .toList();</span>
+        }
+    }
+
+    private static &lt;T&gt; T guard(String message, Step&lt;T&gt; step) {
+        try {
+<span class="fc" id="L75">            return step.run();</span>
+<span class="fc" id="L76">        } catch (SQLException | IOException e) {</span>
+<span class="fc" id="L77">            throw new DatabaseConnectionException(message + &quot;: &quot; + e.getMessage(), e);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

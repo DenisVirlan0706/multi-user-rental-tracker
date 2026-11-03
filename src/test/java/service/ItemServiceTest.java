@@ -1,0 +1,174 @@
+package service;
+
+import domain.Item;
+import domain.ItemStatus;
+import domain.Rental;
+import exception.BusinessRuleException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import support.ServiceTestBase;
+
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ItemServiceTest extends ServiceTestBase {
+
+    private long ownerId;
+
+    @BeforeEach
+    void createOwner() {
+        ownerId = users.insert("owner").id();
+    }
+
+    // ---------- listItem ----------
+
+    @Test
+    void listItemTrimsNameAndDescriptionAndStoresAvailableItem() throws SQLException {
+        Item created = itemService.listItem(ownerId, "  Ladder  ", "  Aluminium  ", 10);
+
+        Map<String, Object> stored = row("SELECT * FROM listed_items WHERE item_id = ?", created.id());
+        assertEquals("Ladder", stored.get("item_name"));
+        assertEquals("Aluminium", stored.get("description"));
+        assertEquals(10, ((Number) stored.get("cost_per_day")).intValue());
+        assertEquals(ownerId, ((Number) stored.get("owner_id")).longValue());
+        assertEquals("available", stored.get("status"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "\t"})
+    void listItemRejectsBlankName(String name) throws SQLException {
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> itemService.listItem(ownerId, name, "Aluminium", 10));
+
+        assertEquals("Item name cannot be empty.", e.getMessage());
+        assertEquals(0, count("listed_items"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "\t"})
+    void listItemRejectsBlankDescription(String description) throws SQLException {
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> itemService.listItem(ownerId, "Ladder", description, 10));
+
+        assertEquals("Description cannot be empty.", e.getMessage());
+        assertEquals(0, count("listed_items"));
+    }
+
+    @Test
+    void listItemRejectsNegativeCost() throws SQLException {
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> itemService.listItem(ownerId, "Ladder", "Aluminium", -1));
+
+        assertEquals("Cost per day cannot be negative.", e.getMessage());
+        assertEquals(0, count("listed_items"));
+    }
+
+    @Test
+    void listItemAcceptsZeroCost() throws SQLException {
+        itemService.listItem(ownerId, "Ladder", "Aluminium", 0);
+
+        assertEquals(1, count("listed_items"));
+    }
+
+    // ---------- inventory / availableItems ----------
+
+    @Test
+    void inventoryReturnsOnlyTheOwnersItems() {
+        long otherOwner = users.insert("other").id();
+        items.insert(ownerId, "Ladder", "Aluminium", 10);
+        items.insert(ownerId, "Drill", "Cordless", 8);
+        items.insert(otherOwner, "Saw", "Hand saw", 5);
+
+        List<Item> result = itemService.inventory(ownerId);
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(i -> i.ownerId() == ownerId));
+    }
+
+    @Test
+    void availableItemsExcludesRentedAndUnlisted() {
+        items.insert(ownerId, "Ladder", "Aluminium", 10);
+        long rented = items.insert(ownerId, "Drill", "Cordless", 8).id();
+        long unlisted = items.insert(ownerId, "Saw", "Hand saw", 5).id();
+        items.updateStatus(rented, ItemStatus.RENTED);
+        items.updateStatus(unlisted, ItemStatus.UNLISTED);
+
+        List<Item> result = itemService.availableItems(ownerId);
+
+        assertEquals(1, result.size());
+        assertEquals("Ladder", result.get(0).name());
+    }
+
+    // ---------- delist ----------
+
+    @Test
+    void delistMovesAvailableItemToUnlisted() throws SQLException {
+        long id = items.insert(ownerId, "Ladder", "Aluminium", 10).id();
+
+        itemService.delist(id);
+
+        assertEquals("unlisted", itemStatus(id));
+    }
+
+    @Test
+    void delistMovesRentedItemToUnlisted() throws SQLException {
+        long id = items.insert(ownerId, "Ladder", "Aluminium", 10).id();
+        rentalService.recordRental(id, "Anna", 2);
+
+        itemService.delist(id);
+
+        assertEquals("unlisted", itemStatus(id));
+    }
+
+    @Test
+    void delistRejectsAlreadyUnlistedItem() throws SQLException {
+        long id = items.insert(ownerId, "Ladder", "Aluminium", 10).id();
+        itemService.delist(id);
+
+        assertThrows(BusinessRuleException.class, () -> itemService.delist(id));
+
+        assertEquals("unlisted", itemStatus(id));
+    }
+
+    // ---------- relist ----------
+
+    @Test
+    void relistMovesUnlistedItemToAvailable() throws SQLException {
+        long id = items.insert(ownerId, "Ladder", "Aluminium", 10).id();
+        itemService.delist(id);
+
+        itemService.relist(id);
+
+        assertEquals("available", itemStatus(id));
+    }
+
+    @Test
+    void relistRejectsItemStillOnActiveRental() throws SQLException {
+        long id = items.insert(ownerId, "Ladder", "Aluminium", 10).id();
+        Rental rental = rentalService.recordRental(id, "Anna", 2);
+        itemService.delist(id); // delisted while out
+
+        BusinessRuleException e = assertThrows(BusinessRuleException.class, () -> itemService.relist(id));
+
+        assertEquals("'Ladder' is still out on a rental. Confirm the return first.", e.getMessage());
+        assertEquals("unlisted", itemStatus(id));
+        assertEquals("active", row("SELECT status FROM rentals WHERE rental_id = ?", rental.id()).get("status"));
+    }
+
+    @Test
+    void relistRejectsItemThatIsAlreadyAvailable() throws SQLException {
+        long id = items.insert(ownerId, "Ladder", "Aluminium", 10).id();
+
+        assertThrows(BusinessRuleException.class, () -> itemService.relist(id));
+
+        assertEquals("available", itemStatus(id));
+    }
+}

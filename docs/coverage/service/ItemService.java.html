@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ItemService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">rental_tracker</a> &gt; <a href="index.source.html" class="el_package">service</a> &gt; <span class="el_source">ItemService.java</span></div><h1>ItemService.java</h1><pre class="source lang-java linenums">package service;
+
+import domain.Item;
+import domain.ItemStatus;
+import repository.ItemRepository;
+import repository.RentalRepository;
+import exception.BusinessRuleException;
+import java.util.List;
+
+public class ItemService {
+    private final ItemRepository items;
+    private final RentalRepository rentals;
+    private final ItemStateMachine machine;
+
+<span class="fc" id="L15">    public ItemService(ItemRepository items, RentalRepository rentals){</span>
+<span class="fc" id="L16">        this.items=items;</span>
+<span class="fc" id="L17">        this.rentals =rentals;</span>
+<span class="fc" id="L18">        this.machine =new ItemStateMachine(items);</span>
+<span class="fc" id="L19">    }</span>
+
+    public Item listItem(long ownerId, String name, String description, int costPerDay){
+<span class="fc bfc" id="L22" title="All 4 branches covered.">        if( name==null || name.isBlank()) throw new BusinessRuleException(&quot;Item name cannot be empty.&quot;);</span>
+<span class="fc bfc" id="L23" title="All 4 branches covered.">        if(description == null || description.isBlank()) throw new BusinessRuleException(&quot;Description cannot be empty.&quot;);</span>
+<span class="fc bfc" id="L24" title="All 2 branches covered.">        if(costPerDay&lt;0) throw new BusinessRuleException(&quot;Cost per day cannot be negative.&quot;);</span>
+<span class="fc" id="L25">        return items.insert(ownerId, name.trim(), description.trim(), costPerDay);</span>
+    }
+<span class="fc" id="L27">    public List&lt;Item&gt; inventory(long ownerId){ return items.findByOwner(ownerId);}</span>
+    public List&lt;Item&gt; availableItems(long ownerId) {
+<span class="fc" id="L29">        return items.findByOwnerAndStatus(ownerId, ItemStatus.AVAILABLE);</span>
+    }
+
+<span class="fc" id="L32">    public void delist(long itemId) { machine.moveTo(items.findById(itemId), ItemStatus.UNLISTED); }</span>
+
+    public void relist(long itemId) {
+<span class="fc" id="L35">        Item item = items.findById(itemId);</span>
+<span class="fc bfc" id="L36" title="All 2 branches covered.">        if (rentals.findActiveByItem(itemId).isPresent()) {</span>
+<span class="fc" id="L37">            throw new BusinessRuleException(&quot;'&quot; + item.name() + &quot;' is still out on a rental. Confirm the return first.&quot;);</span>
+        }
+<span class="fc" id="L39">        machine.moveTo(item, ItemStatus.AVAILABLE);</span>
+<span class="fc" id="L40">    }</span>
+
+    }
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

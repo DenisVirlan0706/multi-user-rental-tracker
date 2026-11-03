@@ -1,0 +1,94 @@
+package org.example;
+
+import infrastructure.Database;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import repository.sqlite.SqliteUserRepository;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.function.IntConsumer;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MainTest {
+
+    @TempDir
+    Path dir;
+
+    @Test
+    void runWiresTheLayersAndStoresDataInTheDatabaseFile() {
+        String path = dir.resolve("test.db").toString();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+
+        int code = Main.run(path, input("denis", "5"), print(out), print(err));
+
+        assertEquals(0, code);
+        assertTrue(text(out).contains("Goodbye!"));
+        assertEquals("", text(err));
+        try (Database reopened = new Database(path)) {
+            assertEquals("denis", new SqliteUserRepository(reopened).findFirst().orElseThrow().username());
+        }
+    }
+
+    @Test
+    void runReportsUnopenableDatabaseWithExitCodeOne() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+
+        int code = Main.run(dir.toString(), input("5"), print(out), print(err)); // a folder is not a database file
+
+        assertEquals(1, code);
+        assertTrue(text(err).startsWith("Error: Cannot"));
+        assertEquals("", text(out));
+    }
+
+    @Test
+    void pathFromUsesFirstArgumentOrDefault() {
+        assertEquals("custom.db", Main.pathFrom(new String[]{"custom.db"}));
+        assertEquals("app.db", Main.pathFrom(new String[0]));
+    }
+
+    @Test
+    void mainRunsOnStandardStreamsAndPassesExitCodeToHandler() {
+        String path = dir.resolve("main.db").toString();
+        InputStream originalIn = System.in;
+        PrintStream originalOut = System.out;
+        IntConsumer originalExit = Main.exitHandler;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int[] exitCode = {-1};
+        try {
+            System.setIn(input("denis", "5"));
+            System.setOut(print(out));
+            Main.exitHandler = code -> exitCode[0] = code;
+
+            Main.main(new String[]{path});
+        } finally {
+            System.setIn(originalIn);
+            System.setOut(originalOut);
+            Main.exitHandler = originalExit;
+        }
+
+        assertEquals(0, exitCode[0]);
+        assertTrue(text(out).contains("Goodbye!"));
+    }
+
+    // ---------- helpers ----------
+
+    private static InputStream input(String... lines) {
+        return new ByteArrayInputStream((String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static PrintStream print(ByteArrayOutputStream bytes) {
+        return new PrintStream(bytes, true, StandardCharsets.UTF_8);
+    }
+
+    private static String text(ByteArrayOutputStream bytes) {
+        return bytes.toString(StandardCharsets.UTF_8);
+    }
+}

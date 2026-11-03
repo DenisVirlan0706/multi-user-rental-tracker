@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SqlErrors.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">rental_tracker</a> &gt; <a href="index.source.html" class="el_package">repository.sqlite</a> &gt; <span class="el_source">SqlErrors.java</span></div><h1>SqlErrors.java</h1><pre class="source lang-java linenums">package repository.sqlite;
+
+import exception.CheckViolationException;
+import exception.ConstraintViolationException;
+import exception.DatabaseConnectionException;
+import exception.ForeignKeyViolationException;
+import exception.NotNullViolationException;
+import exception.RepositoryException;
+import exception.UniqueViolationException;
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
+
+import java.sql.SQLException;
+import java.util.Set;
+
+/** Turns a driver SQLException into the typed exception that names what went wrong. */
+final class SqlErrors {
+    private static final int PRIMARY_CODE_MASK = 0xFF;
+<span class="fc" id="L19">    private static final Set&lt;Integer&gt; CONNECTION_ERRORS = Set.of(</span>
+<span class="fc" id="L20">            SQLiteErrorCode.SQLITE_CANTOPEN.code,</span>
+<span class="fc" id="L21">            SQLiteErrorCode.SQLITE_NOTADB.code,</span>
+<span class="fc" id="L22">            SQLiteErrorCode.SQLITE_CORRUPT.code,</span>
+<span class="fc" id="L23">            SQLiteErrorCode.SQLITE_READONLY.code,</span>
+<span class="fc" id="L24">            SQLiteErrorCode.SQLITE_PERM.code,</span>
+<span class="fc" id="L25">            SQLiteErrorCode.SQLITE_IOERR.code);</span>
+
+    private SqlErrors() {}
+
+    static RepositoryException translate(String action, SQLException e) {
+<span class="fc" id="L30">        String message = action + &quot;: &quot; + e.getMessage();</span>
+        // Engine errors arrive as SQLiteException; a plain SQLException comes from the driver itself,
+        // e.g. &quot;database connection closed&quot;.
+<span class="fc bfc" id="L33" title="All 2 branches covered.">        if (!(e instanceof SQLiteException sqlite)) return new DatabaseConnectionException(message, e);</span>
+
+<span class="fc" id="L35">        SQLiteErrorCode code = sqlite.getResultCode();</span>
+<span class="fc bfc" id="L36" title="All 5 branches covered.">        return switch (code) {</span>
+<span class="fc" id="L37">            case SQLITE_CONSTRAINT_UNIQUE, SQLITE_CONSTRAINT_PRIMARYKEY -&gt; new UniqueViolationException(message, e);</span>
+<span class="fc" id="L38">            case SQLITE_CONSTRAINT_FOREIGNKEY -&gt; new ForeignKeyViolationException(message, e);</span>
+<span class="fc" id="L39">            case SQLITE_CONSTRAINT_NOTNULL -&gt; new NotNullViolationException(message, e);</span>
+<span class="fc" id="L40">            case SQLITE_CONSTRAINT_CHECK -&gt; new CheckViolationException(message, e);</span>
+<span class="fc" id="L41">            default -&gt; byPrimaryCode(code.code &amp; PRIMARY_CODE_MASK, message, e);</span>
+        };
+    }
+
+    private static RepositoryException byPrimaryCode(int primary, String message, SQLException e) {
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        if (primary == SQLiteErrorCode.SQLITE_CONSTRAINT.code) return new ConstraintViolationException(message, e);</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        if (CONNECTION_ERRORS.contains(primary)) return new DatabaseConnectionException(message, e);</span>
+<span class="fc" id="L48">        return new RepositoryException(message, e);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>
