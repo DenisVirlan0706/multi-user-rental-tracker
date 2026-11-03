@@ -10,28 +10,43 @@ import service.RentalService;
 import service.UserService;
 import transport.ConsoleApp;
 
+import java.io.InputStream;
+import java.io.PrintStream;
 import java.time.Clock;
+import java.util.function.IntConsumer;
 
-public class Main {
-    private static final String DEFAULT_DB_PATH = "app.db";
+public final class Main {
+    static final String DEFAULT_DB_PATH = "app.db";
+
+    /** Replaced in tests so that the test JVM is not shut down. */
+    static IntConsumer exitHandler = System::exit;
+
+    private Main() {}
 
     public static void main(String[] args) {
-        String path = args.length > 0 ? args[0] : DEFAULT_DB_PATH;
+        exitHandler.accept(run(pathFrom(args), System.in, System.out, System.err));
+    }
 
+    static String pathFrom(String[] args) {
+        return args.length > 0 ? args[0] : DEFAULT_DB_PATH;
+    }
+
+    /** Wires the layers together and runs the console app. Returns the process exit code. */
+    static int run(String path, InputStream in, PrintStream out, PrintStream err) {
         try (Database db = new Database(path)) {
             SqliteUserRepository users = new SqliteUserRepository(db);
             SqliteItemRepository items = new SqliteItemRepository(db);
             SqliteRentalRepository rentals = new SqliteRentalRepository(db);
 
-            Clock clock = Clock.systemDefaultZone();
             UserService userService = new UserService(users);
             ItemService itemService = new ItemService(items, rentals);
-            RentalService rentalService = new RentalService(items, rentals, users, clock);
+            RentalService rentalService = new RentalService(items, rentals, users, Clock.systemDefaultZone());
 
-            new ConsoleApp(System.in, System.out, userService, itemService, rentalService).run();
+            new ConsoleApp(in, out, userService, itemService, rentalService).run();
+            return 0;
         } catch (DatabaseConnectionException e) {
-            System.err.println("Error: " + e.getMessage());
-            System.exit(1);
+            err.println("Error: " + e.getMessage());
+            return 1;
         }
     }
 }
