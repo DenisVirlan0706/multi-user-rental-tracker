@@ -179,8 +179,8 @@ public class ConsoleApp {
                 continue;
             }
             if (choice >= 1 && choice <= slice.size()) detail.accept(slice.get(choice - 1));
-            else if (choice == next) page++;
-            else if (choice == prev) page--;
+            else if (next > 0 && choice == next) page++;
+            else if (prev > 0 && choice == prev) page--;
             else if (choice == back) return;
             else out.println("Please enter a number from the list.");
         }
