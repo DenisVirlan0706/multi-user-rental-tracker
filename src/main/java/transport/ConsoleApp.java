@@ -84,7 +84,7 @@ public class ConsoleApp {
                             i -> String.format("%-12s %s", i.name(), i.status().dbValue()), this::inventoryDetail);
                     case "3" -> pagedList("Available items", items::availableItems,
                             i -> String.format("%-12s %d/day", i.name(), i.costPerDay()), this::rentDetail);
-                    case "4" -> pagedList("Items out", () -> rentals.activeRentals(owner.id()),
+                    case "4" -> pagedList("Items out", rentals::activeRentals,
                             v -> String.format("%-12s %s", v.itemName(), v.renterUsername()), this::returnDetail);
                     case "5" -> { out.println("Goodbye!"); return; }
                     default -> out.println("Please choose 1-5.");

@@ -49,11 +49,12 @@ public abstract class ServiceTestBase {
         items = new SqliteItemRepository(db);
         rentals = new SqliteRentalRepository(db);
         session = new Session();
+        OwnershipChecker ownership = new OwnershipChecker(session);
         userService = new UserService(users);
-        itemService = new ItemService(items, rentals, session,
-                new ItemValidator(), new OwnershipChecker(session));
-        rentalService = new RentalService(items, rentals, users, CLOCK);
+        itemService = new ItemService(items, rentals, session, new ItemValidator(), ownership);
+        rentalService = new RentalService(items, rentals, users, CLOCK, session, ownership);
     }
+
 
     @AfterEach
     protected void closeDatabase() {

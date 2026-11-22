@@ -119,7 +119,7 @@ class RentalServiceTest extends ServiceTestBase {
         rentalService.recordRental(ladder, "Anna", 5);
         rentalService.recordRental(drill, "Bob", 1);
 
-        List<RentalView> views = rentalService.activeRentals(ownerId);
+        List<RentalView> views = rentalService.activeRentals();
 
         assertEquals(2, views.size());
         assertEquals("Drill", views.get(0).itemName());
@@ -141,8 +141,7 @@ class RentalServiceTest extends ServiceTestBase {
         Rental closed = rentalService.recordRental(drill, "Bob", 2);
         rentalService.confirmReturn(closed.id());
         rentalService.recordRental(saw, "Carol", 2);
-
-        List<RentalView> views = rentalService.activeRentals(ownerId);
+        List<RentalView> views = rentalService.activeRentals();
 
         assertEquals(1, views.size());
         assertEquals("Ladder", views.get(0).itemName());
@@ -152,7 +151,7 @@ class RentalServiceTest extends ServiceTestBase {
     void activeRentalsIsEmptyWhenNothingIsRentedOut() {
         newItem("Ladder");
 
-        assertTrue(rentalService.activeRentals(ownerId).isEmpty());
+        assertTrue( rentalService.activeRentals().isEmpty());
     }
 
     // ---------- confirmReturn ----------

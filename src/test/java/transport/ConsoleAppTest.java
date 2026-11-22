@@ -5,7 +5,7 @@ import domain.ItemStatus;
 import domain.Rental;
 import org.junit.jupiter.api.Test;
 import support.ServiceTestBase;
-
+import domain.User;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
@@ -341,7 +341,9 @@ class ConsoleAppTest extends ServiceTestBase {
     // ---------- helpers ----------
 
     private void owner() {
-        ownerId = users.insert("denis").id();
+        User owner = users.insert("denis");
+        ownerId = owner.id();
+        session.login(owner);
     }
 
     private long item(String name, ItemStatus status) {

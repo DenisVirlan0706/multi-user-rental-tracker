@@ -37,11 +37,12 @@ public final class Main {
             SqliteRentalRepository rentals = new SqliteRentalRepository(db);
 
             Session session = new Session();
+            OwnershipChecker ownership = new OwnershipChecker(session);
 
             UserService userService = new UserService(users);
-            ItemService itemService = new ItemService(items, rentals, session,
-                    new ItemValidator(), new OwnershipChecker(session));
-            RentalService rentalService = new RentalService(items, rentals, users, Clock.systemDefaultZone());
+            ItemService itemService = new ItemService(items, rentals, session, new ItemValidator(), ownership);
+            RentalService rentalService = new RentalService(items, rentals, users,
+                    Clock.systemDefaultZone(), session, ownership);
 
             new ConsoleApp(in, out, userService, itemService, rentalService, session).run();
             return 0;
@@ -50,4 +51,5 @@ public final class Main {
             return 1;
         }
     }
+
 }
