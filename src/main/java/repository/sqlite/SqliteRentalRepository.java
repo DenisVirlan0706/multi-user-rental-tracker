@@ -27,7 +27,7 @@ public class SqliteRentalRepository implements RentalRepository {
     /** New rentals start as 'active' with no return time through the column defaults. */
     @Override
     public Rental insert(long itemId, long renterId, LocalDateTime start, LocalDateTime end) {
-        long id = jdbc.insert("Insert rental of item " + itemId,
+        long id = jdbc.insert("rental.insert",
                 "INSERT INTO rentals (item_id, renter_id, start_time, end_time) VALUES (?, ?, ?, ?)",
                 ps -> {
                     ps.setLong(1, itemId);
@@ -40,14 +40,14 @@ public class SqliteRentalRepository implements RentalRepository {
 
     @Override
     public Rental findById(long id) {
-        return jdbc.first("Find rental " + id, SELECT + " WHERE r.rental_id = ?", ps -> ps.setLong(1, id), this::map)
+        return jdbc.first("rental.find", SELECT + " WHERE r.rental_id = ?", ps -> ps.setLong(1, id), this::map)
                 .orElseThrow(() -> new NotFoundException("Rental " + id + " not found"));
     }
 
     /** Active rentals of items the owner listed, soonest due first. */
     @Override
     public List<Rental> findActiveByOwner(long ownerId) {
-        return jdbc.list("Find active rentals of owner " + ownerId,
+        return jdbc.list("rental.find_by_owner",
                 SELECT + " JOIN listed_items i ON i.item_id = r.item_id"
                         + " WHERE i.owner_id = ? AND r.status = " + ACTIVE + " ORDER BY r.end_time, r.rental_id",
                 ps -> ps.setLong(1, ownerId), this::map);
@@ -55,7 +55,7 @@ public class SqliteRentalRepository implements RentalRepository {
 
     @Override
     public Optional<Rental> findActiveByItem(long itemId) {
-        return jdbc.first("Find active rental of item " + itemId,
+        return jdbc.first("rental.find_by_item",
                 SELECT + " WHERE r.item_id = ? AND r.status = " + ACTIVE,
                 ps -> ps.setLong(1, itemId), this::map);
     }
@@ -63,7 +63,7 @@ public class SqliteRentalRepository implements RentalRepository {
     /** Marks an active rental closed and stamps the return time; the row itself is kept as history. */
     @Override
     public void close(long rentalId, LocalDateTime returnedAt) {
-        int changed = jdbc.update("Close rental " + rentalId,
+        int changed = jdbc.update("rental.close",
                 "UPDATE rentals SET status = ?, returned_at = ? WHERE rental_id = ? AND status = " + ACTIVE,
                 ps -> {
                     ps.setString(1, RentalStatus.CLOSED.dbValue());

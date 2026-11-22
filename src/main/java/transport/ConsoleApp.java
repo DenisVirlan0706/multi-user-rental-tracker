@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -16,6 +17,7 @@ import domain.Rental;
 import domain.User;
 import exception.BusinessRuleException;
 import exception.RepositoryException;
+import infrastructure.AppLogger;
 import service.ItemService;
 import service.RentalService;
 import service.RentalView;
@@ -50,7 +52,9 @@ public class ConsoleApp {
         } catch (InputClosed e) {
             // input ended: leave cleanly
         } catch (RepositoryException | BusinessRuleException e) {
-            out.println("Error: " + e.getMessage());
+            reportFailure(e);
+        } catch (RuntimeException e) {
+            unexpectedFailure(e);
         }
     }
 
@@ -60,7 +64,7 @@ public class ConsoleApp {
             try {
                 return users.createOwner(ask("Choose a username"));
             } catch (BusinessRuleException e) {
-                out.println("Error: " + e.getMessage());
+                reportFailure(e);
             }
         }
     }
@@ -87,8 +91,12 @@ public class ConsoleApp {
                     case "5" -> { out.println("Goodbye!"); return; }
                     default -> out.println("Please choose 1-5.");
                 }
+            } catch (InputClosed e) {
+                throw e;
             } catch (RepositoryException | BusinessRuleException e) {
-                out.println("Error: " + e.getMessage()); // tell the user, go back to the menu
+                reportFailure(e);
+            } catch (RuntimeException e) {
+                unexpectedFailure(e);
             }
         }
     }
@@ -175,6 +183,7 @@ public class ConsoleApp {
             try {
                 choice = Integer.parseInt(ask(">"));
             } catch (NumberFormatException e) {
+                AppLogger.get().warn("validation.failed", Map.of("entity", "Menu", "field", "choice", "reason", "not_integer"));
                 out.println("Please enter a number from the list.");
                 continue;
             }
@@ -196,6 +205,7 @@ public class ConsoleApp {
             if (line == null) throw new InputClosed();
             return line.trim();
         } catch (IOException e) {
+            AppLogger.get().warn("input.failed", Map.of("error", e.getClass().getSimpleName()));
             throw new InputClosed();
         }
     }
@@ -204,7 +214,20 @@ public class ConsoleApp {
         try {
             return Integer.parseInt(raw);
         } catch (NumberFormatException e) {
+            AppLogger.get().warn("validation.failed", Map.of("entity", "Input", "field", field, "reason", "not_integer"));
             throw new BusinessRuleException(field + " must be a whole number.");
         }
+    }
+
+    private void reportFailure(RuntimeException error) {
+        AppLogger.get().warn("operation.rejected", Map.of("error", error.getClass().getSimpleName()));
+        String message = error instanceof BusinessRuleException ? error.getMessage()
+                : "Could not complete the operation. Please try again.";
+        out.println("Error: " + message);
+    }
+
+    private void unexpectedFailure(RuntimeException error) {
+        AppLogger.get().error("app.unexpected", Map.of("error", error.getClass().getSimpleName()));
+        out.println("Error: Something went wrong. Please try again.");
     }
 }

@@ -1,5 +1,8 @@
 package repository.sqlite;
 
+import exception.ConstraintViolationException;
+import exception.RepositoryException;
+import infrastructure.AppLogger;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -8,6 +11,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Map;
 
 /** Runs prepared statements for the repositories; every SQLException leaves here as a typed exception. */
 final class Jdbc {
@@ -37,7 +41,10 @@ final class Jdbc {
                 return rows;
             }
         } catch (SQLException e) {
-            throw SqlErrors.translate(action, e);
+            throw failure(action, e);
+        } catch (RepositoryException e) {
+            AppLogger.get().error("db.mapping", Map.of("op", action, "error", e.getClass().getSimpleName()));
+            throw e;
         }
     }
 
@@ -55,7 +62,7 @@ final class Jdbc {
                 return keys.getLong(1);
             }
         } catch (SQLException e) {
-            throw SqlErrors.translate(action, e);
+            throw failure(action, e);
         }
     }
 
@@ -65,7 +72,15 @@ final class Jdbc {
             binder.bind(ps);
             return ps.executeUpdate();
         } catch (SQLException e) {
-            throw SqlErrors.translate(action, e);
+            throw failure(action, e);
         }
+    }
+
+    private RepositoryException failure(String operation, SQLException cause) {
+        RepositoryException error = SqlErrors.translate(operation, cause);
+        Map<String, String> context = Map.of("op", operation, "error", error.getClass().getSimpleName());
+        if (error instanceof ConstraintViolationException) AppLogger.get().warn("db.query", context);
+        else AppLogger.get().error("db.query", context);
+        return error;
     }
 }

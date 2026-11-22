@@ -45,6 +45,7 @@ class MainTest {
 
         assertEquals(1, code);
         assertTrue(text(err).startsWith("Error: Cannot"));
+        assertFalse(text(err).contains(dir.toString()));
         assertEquals("", text(out));
     }
 
@@ -79,6 +80,7 @@ class MainTest {
     }
 
     // ---------- helpers ----------
+
 
     private static InputStream input(String... lines) {
         return new ByteArrayInputStream((String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8));
