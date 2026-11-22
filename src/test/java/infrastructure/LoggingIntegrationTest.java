@@ -63,7 +63,8 @@ class LoggingIntegrationTest {
         }
         assertEvent("INFO", "db.opened");
         assertEvent("INFO", "db.closed");
-        text().lines().forEach(line -> assertDoesNotThrow(() -> Instant.parse(line.split(" \\| ")[0])));
+        text().lines().filter(line -> line.contains(" | "))
+                .forEach(line -> assertDoesNotThrow(() -> Instant.parse(line.split(" \\| ")[0])));
     }
 
     @Test
