@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Arrays;
@@ -32,6 +33,7 @@ public class Database implements AutoCloseable {
             guard("Cannot initialise database '" + path + "'", () -> {
                 execute("PRAGMA foreign_keys = ON");
                 for (String statement : schemaStatements()) execute(statement);
+                migrateUsers();
                 return null;
             });
         } catch (DatabaseConnectionException e) {
@@ -56,6 +58,17 @@ public class Database implements AutoCloseable {
         try (Statement statement = connection.createStatement()) {
             statement.execute(sql);
         }
+    }
+
+    private void migrateUsers() throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet columns = statement.executeQuery("PRAGMA table_info(users)")) {
+            while (columns.next()) {
+                if ("password_hash".equalsIgnoreCase(columns.getString("name"))) return;
+            }
+        }
+        // Legacy accounts remain usable by the old menu until register/login is merged.
+        execute("ALTER TABLE users ADD COLUMN password_hash TEXT");
     }
 
     private static List<String> schemaStatements() throws IOException {

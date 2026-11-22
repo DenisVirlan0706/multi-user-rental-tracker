@@ -20,10 +20,25 @@ public class SqliteUserRepository implements UserRepository {
 
     @Override
     public User insert(String username) {
+        return insert(username, null);
+    }
+
+    @Override
+    public User insert(String username, String passwordHash) {
         long id = jdbc.insert("Insert user '" + username + "'",
-                "INSERT INTO users (username) VALUES (?)",
-                ps -> ps.setString(1, username));
+                "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+                ps -> {
+                    ps.setString(1, username);
+                    ps.setString(2, passwordHash);
+                });
         return findById(id);
+    }
+
+    @Override
+    public Optional<String> findPasswordHash(String username) {
+        return jdbc.first("Find user credential",
+                "SELECT password_hash FROM users WHERE username = ? AND password_hash IS NOT NULL",
+                ps -> ps.setString(1, username), rs -> rs.getString("password_hash"));
     }
 
     @Override

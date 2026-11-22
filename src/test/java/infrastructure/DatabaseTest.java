@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.ResultSet;
+import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -86,5 +87,41 @@ class DatabaseTest {
             while (rs.next()) names.add(rs.getString(1));
         }
         return names;
+    }
+
+    @Test
+    void migratesLegacyUsersWithoutDroppingDataAndCanReopen() throws SQLException {
+        String file = dir.resolve("legacy.db").toString();
+        try (var connection = DriverManager.getConnection("jdbc:sqlite:" + file);
+             Statement st = connection.createStatement()) {
+            st.executeUpdate("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    + "username TEXT NOT NULL UNIQUE, password TEXT, created_at TEXT NOT NULL)");
+            st.executeUpdate("INSERT INTO users VALUES (7, 'legacy', NULL, '2026-06-01 09:00:00')");
+        }
+
+        try (Database db = new Database(file); Statement st = db.connection().createStatement()) {
+            st.executeUpdate("INSERT INTO listed_items (owner_id, item_name, description, cost_per_day) "
+                    + "VALUES (7, 'Drill', 'Legacy item', 4)");
+            try (ResultSet row = st.executeQuery("SELECT * FROM users WHERE id = 7")) {
+                assertTrue(row.next());
+                assertEquals("legacy", row.getString("username"));
+                assertEquals("2026-06-01 09:00:00", row.getString("created_at"));
+                assertNull(row.getString("password_hash"));
+            }
+            st.executeUpdate("UPDATE users SET password_hash = 'stored-hash' WHERE id = 7");
+        }
+
+        try (Database db = new Database(file);
+             Statement st = db.connection().createStatement();
+             ResultSet row = st.executeQuery("SELECT password_hash FROM users WHERE id = 7")) {
+            assertTrue(row.next());
+            assertEquals("stored-hash", row.getString(1));
+            try (Statement items = db.connection().createStatement();
+                 ResultSet item = items.executeQuery("SELECT owner_id, item_name FROM listed_items")) {
+                assertTrue(item.next());
+                assertEquals(7, item.getLong(1));
+                assertEquals("Drill", item.getString(2));
+            }
+        }
     }
 }
