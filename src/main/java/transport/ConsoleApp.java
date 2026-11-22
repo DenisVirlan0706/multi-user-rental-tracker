@@ -1,5 +1,13 @@
 package transport;
 
+import domain.Item;
+import domain.ItemStatus;
+import domain.Rental; // <- ajustează pachetul dacă e altul
+import domain.User;
+import exception.BusinessRuleException;
+import exception.RepositoryException;           // <- ajustează pachetul dacă e altul
+import service.*;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,16 +18,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import domain.Item;
-import domain.ItemStatus;
-import domain.Rental;
-import domain.User;
-import exception.BusinessRuleException;
-import exception.RepositoryException;
-import service.ItemService;
-import service.RentalService;
-import service.RentalView;
-import service.UserService;
 
 public class ConsoleApp {
     private static final int PAGE_SIZE = 5;
@@ -32,20 +30,24 @@ public class ConsoleApp {
     private final UserService users;
     private final ItemService items;
     private final RentalService rentals;
+    private final Session session;
     private User owner;
 
-    public ConsoleApp(InputStream in, PrintStream out, UserService users, ItemService items, RentalService rentals) {
+    public ConsoleApp(InputStream in, PrintStream out, UserService users, ItemService items,
+                      RentalService rentals, Session session) {
         this.in = new BufferedReader(new InputStreamReader(in));
         this.out = out;
         this.users = users;
         this.items = items;
         this.rentals = rentals;
+        this.session = session;
     }
 
     /** Runs until the user exits (or input ends). The caller closes the database afterwards. */
     public void run() {
         try {
             owner = users.loadOwner().orElseGet(this::registerOwner);
+            session.login(owner);
             menuLoop();
         } catch (InputClosed e) {
             // input ended: leave cleanly
@@ -78,9 +80,9 @@ public class ConsoleApp {
             try {
                 switch (choice) {
                     case "1" -> listItem();
-                    case "2" -> pagedList("My inventory", () -> items.inventory(owner.id()),
+                    case "2" -> pagedList("My inventory", items::inventory,
                             i -> String.format("%-12s %s", i.name(), i.status().dbValue()), this::inventoryDetail);
-                    case "3" -> pagedList("Available items", () -> items.availableItems(owner.id()),
+                    case "3" -> pagedList("Available items", items::availableItems,
                             i -> String.format("%-12s %d/day", i.name(), i.costPerDay()), this::rentDetail);
                     case "4" -> pagedList("Items out", () -> rentals.activeRentals(owner.id()),
                             v -> String.format("%-12s %s", v.itemName(), v.renterUsername()), this::returnDetail);
@@ -99,7 +101,7 @@ public class ConsoleApp {
         String name = ask("Name");
         String description = ask("Description");
         int cost = parseInt("Cost per day", ask("Cost per day"));
-        Item item = items.listItem(owner.id(), name, description, cost);
+        Item item = items.listItem(name, description, cost);
         out.println("Listed '" + item.name() + "'.");
     }
 

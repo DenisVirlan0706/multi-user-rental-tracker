@@ -1,5 +1,5 @@
 package repository.sqlite;
-
+import java.util.Optional;
 import domain.User;
 import exception.NotFoundException;
 import infrastructure.Database;
@@ -46,5 +46,14 @@ public class SqliteUserRepository implements UserRepository {
 
     private User map(ResultSet rs) throws SQLException {
         return new User(Rows.longValue(rs, "id"), Rows.text(rs, "username"), Rows.time(rs, "created_at"));
+    }
+    @Override
+    public User insert(String username, String passwordHash) {
+        throw new UnsupportedOperationException("To be implemented with password_hash column");
+    }
+
+    @Override
+    public Optional<String> findPasswordHash(String username) {
+        throw new UnsupportedOperationException("To be implemented with password_hash column");
     }
 }

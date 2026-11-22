@@ -1,14 +1,18 @@
 package support;
 
-import infrastructure.Database;
+import domain.Item;   // șterge importul dacă IntelliJ îl marchează ca nefolosit
+import infrastructure.Database;            // <- ajustează pachetul dacă e altul
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
-import repository.sqlite.SqliteItemRepository;
-import repository.sqlite.SqliteRentalRepository;
-import repository.sqlite.SqliteUserRepository;
+import repository.sqlite.SqliteItemRepository;     // <- ajustează pachetul
+import repository.sqlite.SqliteRentalRepository;   // <- ajustează pachetul
+import repository.sqlite.SqliteUserRepository;     // <- ajustează pachetul
 import service.ItemService;
+import service.ItemValidator;
+import service.OwnershipChecker;
 import service.RentalService;
+import service.Session;
 import service.UserService;
 
 import java.nio.file.Path;
@@ -22,7 +26,6 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Real SQLite file per test (deleted with the temp dir), real repositories and services, fixed clock. */
 public abstract class ServiceTestBase {
 
     protected static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 1, 12, 0);
@@ -34,6 +37,7 @@ public abstract class ServiceTestBase {
     protected SqliteUserRepository users;
     protected SqliteItemRepository items;
     protected SqliteRentalRepository rentals;
+    protected Session session;
     protected UserService userService;
     protected ItemService itemService;
     protected RentalService rentalService;
@@ -44,8 +48,10 @@ public abstract class ServiceTestBase {
         users = new SqliteUserRepository(db);
         items = new SqliteItemRepository(db);
         rentals = new SqliteRentalRepository(db);
+        session = new Session();
         userService = new UserService(users);
-        itemService = new ItemService(items, rentals);
+        itemService = new ItemService(items, rentals, session,
+                new ItemValidator(), new OwnershipChecker(session));
         rentalService = new RentalService(items, rentals, users, CLOCK);
     }
 
@@ -58,7 +64,9 @@ public abstract class ServiceTestBase {
         return dir.resolve("test.db").toString();
     }
 
-    /** The single row returned by sql, column name to value; null when there is no row. */
+    /**
+     * The single row returned by sql, column name to value; null when there is no row.
+     */
     protected Map<String, Object> row(String sql, Object... params) throws SQLException {
         try (PreparedStatement ps = db.connection().prepareStatement(sql)) {
             for (int i = 0; i < params.length; i++) ps.setObject(i + 1, params[i]);
@@ -76,9 +84,10 @@ public abstract class ServiceTestBase {
         return ((Number) row("SELECT COUNT(*) AS n FROM " + table).get("n")).longValue();
     }
 
-    /** Item status as stored in the file, read with raw SQL. */
+    /**
+     * Item status as stored in the file, read with raw SQL.
+     */
     protected String itemStatus(long itemId) throws SQLException {
         return (String) row("SELECT status FROM listed_items WHERE item_id = ?", itemId).get("status");
     }
 }
-

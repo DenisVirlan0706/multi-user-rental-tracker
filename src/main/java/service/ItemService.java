@@ -11,33 +11,53 @@ public class ItemService {
     private final ItemRepository items;
     private final RentalRepository rentals;
     private final ItemStateMachine machine;
+    private final Session session;
+    private final ItemValidator validator;
+    private final OwnershipChecker ownership;
 
-    public ItemService(ItemRepository items, RentalRepository rentals){
-        this.items=items;
-        this.rentals =rentals;
-        this.machine =new ItemStateMachine(items);
+    public ItemService(ItemRepository items, RentalRepository rentals,
+                       Session session, ItemValidator validator, OwnershipChecker ownership) {
+        this.items = items;
+        this.rentals = rentals;
+        this.machine = new ItemStateMachine(items);
+        this.session = session;
+        this.validator = validator;
+        this.ownership = ownership;
     }
 
-    public Item listItem(long ownerId, String name, String description, int costPerDay){
-        if( name==null || name.isBlank()) throw new BusinessRuleException("Item name cannot be empty.");
-        if(description == null || description.isBlank()) throw new BusinessRuleException("Description cannot be empty.");
-        if(costPerDay<0) throw new BusinessRuleException("Cost per day cannot be negative.");
+    public Item listItem(String name, String description, int costPerDay) {
+        long ownerId = currentUserId();
+        validator.validate(name, description, costPerDay);
         return items.insert(ownerId, name.trim(), description.trim(), costPerDay);
     }
-    public List<Item> inventory(long ownerId){ return items.findByOwner(ownerId);}
-    public List<Item> availableItems(long ownerId) {
-        return items.findByOwnerAndStatus(ownerId, ItemStatus.AVAILABLE);
+
+    public List<Item> inventory() {
+        return items.findByOwner(currentUserId());
     }
 
-    public void delist(long itemId) { machine.moveTo(items.findById(itemId), ItemStatus.UNLISTED); }
+    public List<Item> availableItems() {
+        return items.findByOwnerAndStatus(currentUserId(), ItemStatus.AVAILABLE);
+    }
+
+    public void delist(long itemId) {
+        Item item = items.findById(itemId);
+        ownership.requireOwner(item);
+        machine.moveTo(item, ItemStatus.UNLISTED);
+    }
 
     public void relist(long itemId) {
         Item item = items.findById(itemId);
+        ownership.requireOwner(item);
         if (rentals.findActiveByItem(itemId).isPresent()) {
             throw new BusinessRuleException("'" + item.name() + "' is still out on a rental. Confirm the return first.");
         }
         machine.moveTo(item, ItemStatus.AVAILABLE);
     }
 
+    private long currentUserId() {
+        if (!session.isLoggedIn()) {
+            throw new BusinessRuleException("You must be logged in.");
+        }
+        return session.getCurrentUser().id();
     }
-
+}

@@ -8,7 +8,7 @@ import infrastructure.Database;
 import org.junit.jupiter.api.Test;
 import repository.sqlite.SqliteUserRepository;
 import support.ServiceTestBase;
-
+import domain.User;
 import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,9 +37,10 @@ class ServiceBehaviourTest extends ServiceTestBase {
 
     @Test
     void listingSetsItemToAvailable() throws SQLException {
-        long ownerId = users.insert("owner").id();
+        User owner = users.insert("owner");
+        session.login(owner);
 
-        Item item = itemService.listItem(ownerId, "Ladder", "Aluminium", 10);
+        Item item = itemService.listItem("Ladder", "Aluminium", 10);
 
         assertEquals("available", itemStatus(item.id()));
     }
@@ -128,8 +129,9 @@ class ServiceBehaviourTest extends ServiceTestBase {
 
     /** Owner "owner" plus one available item, created straight through the repositories. */
     private long availableItem() {
-        long ownerId = users.insert("owner").id();
-        return items.insert(ownerId, "Ladder", "Aluminium", 10).id();
+        User owner = users.insert("owner");
+        session.login(owner);
+        return items.insert(owner.id(), "Ladder", "Aluminium", 10).id();
     }
 }
 

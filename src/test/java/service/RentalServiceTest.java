@@ -3,6 +3,7 @@ package service;
 import domain.Item;
 import domain.Rental;
 import domain.RentalStatus;
+import domain.User;
 import exception.BusinessRuleException;
 import exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,7 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import support.ServiceTestBase;
-
+import domain.User;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -24,10 +25,10 @@ class RentalServiceTest extends ServiceTestBase {
 
     @BeforeEach
     void createOwner() {
-        ownerId = users.insert("owner").id();
+        User owner = users.insert("owner");
+        ownerId = owner.id();
+        session.login(owner);
     }
-
-    // ---------- recordRental ----------
 
     @Test
     void recordRentalStoresActiveRentalForNewRenter() throws SQLException {

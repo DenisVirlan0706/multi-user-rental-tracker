@@ -3,6 +3,7 @@ package service;
 import domain.Item;
 import domain.ItemStatus;
 import domain.Rental;
+import domain.User;
 import exception.BusinessRuleException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,14 +24,16 @@ class ItemServiceTest extends ServiceTestBase {
 
     @BeforeEach
     void createOwner() {
-        ownerId = users.insert("owner").id();
+        User owner = users.insert("owner");
+        ownerId = owner.id();
+        session.login(owner);
     }
 
     // ---------- listItem ----------
 
     @Test
     void listItemTrimsNameAndDescriptionAndStoresAvailableItem() throws SQLException {
-        Item created = itemService.listItem(ownerId, "  Ladder  ", "  Aluminium  ", 10);
+        Item created = itemService.listItem("  Ladder  ", "  Aluminium  ", 10);
 
         Map<String, Object> stored = row("SELECT * FROM listed_items WHERE item_id = ?", created.id());
         assertEquals("Ladder", stored.get("item_name"));
@@ -45,7 +48,7 @@ class ItemServiceTest extends ServiceTestBase {
     @ValueSource(strings = {"   ", "\t"})
     void listItemRejectsBlankName(String name) throws SQLException {
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> itemService.listItem(ownerId, name, "Aluminium", 10));
+                () -> itemService.listItem(name, "Aluminium", 10));
 
         assertEquals("Item name cannot be empty.", e.getMessage());
         assertEquals(0, count("listed_items"));
@@ -56,7 +59,7 @@ class ItemServiceTest extends ServiceTestBase {
     @ValueSource(strings = {"   ", "\t"})
     void listItemRejectsBlankDescription(String description) throws SQLException {
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> itemService.listItem(ownerId, "Ladder", description, 10));
+                () -> itemService.listItem("Ladder", description, 10));
 
         assertEquals("Description cannot be empty.", e.getMessage());
         assertEquals(0, count("listed_items"));
@@ -65,7 +68,7 @@ class ItemServiceTest extends ServiceTestBase {
     @Test
     void listItemRejectsNegativeCost() throws SQLException {
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> itemService.listItem(ownerId, "Ladder", "Aluminium", -1));
+                () -> itemService.listItem("Ladder", "Aluminium", -1));
 
         assertEquals("Cost per day cannot be negative.", e.getMessage());
         assertEquals(0, count("listed_items"));
@@ -73,9 +76,31 @@ class ItemServiceTest extends ServiceTestBase {
 
     @Test
     void listItemAcceptsZeroCost() throws SQLException {
-        itemService.listItem(ownerId, "Ladder", "Aluminium", 0);
+        itemService.listItem("Ladder", "Aluminium", 0);
 
         assertEquals(1, count("listed_items"));
+    }
+
+    @Test
+    void listItemUsesLoggedInUserAsOwner() throws SQLException {
+        User other = users.insert("other");
+        session.login(other);
+
+        Item created = itemService.listItem("Ladder", "Aluminium", 10);
+
+        Map<String, Object> stored = row("SELECT owner_id FROM listed_items WHERE item_id = ?", created.id());
+        assertEquals(other.id(), ((Number) stored.get("owner_id")).longValue());
+    }
+
+    @Test
+    void listItemRejectsWhenNobodyLoggedIn() throws SQLException {
+        session.logout();
+
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> itemService.listItem("Ladder", "Aluminium", 10));
+
+        assertEquals("You must be logged in.", e.getMessage());
+        assertEquals(0, count("listed_items"));
     }
 
     // ---------- inventory / availableItems ----------
@@ -87,7 +112,7 @@ class ItemServiceTest extends ServiceTestBase {
         items.insert(ownerId, "Drill", "Cordless", 8);
         items.insert(otherOwner, "Saw", "Hand saw", 5);
 
-        List<Item> result = itemService.inventory(ownerId);
+        List<Item> result = itemService.inventory();
 
         assertEquals(2, result.size());
         assertTrue(result.stream().allMatch(i -> i.ownerId() == ownerId));
@@ -101,7 +126,7 @@ class ItemServiceTest extends ServiceTestBase {
         items.updateStatus(rented, ItemStatus.RENTED);
         items.updateStatus(unlisted, ItemStatus.UNLISTED);
 
-        List<Item> result = itemService.availableItems(ownerId);
+        List<Item> result = itemService.availableItems();
 
         assertEquals(1, result.size());
         assertEquals("Ladder", result.get(0).name());
@@ -138,6 +163,17 @@ class ItemServiceTest extends ServiceTestBase {
         assertEquals("unlisted", itemStatus(id));
     }
 
+    @Test
+    void delistRejectsItemOfAnotherOwner() throws SQLException {
+        long otherId = users.insert("other").id();
+        long id = items.insert(otherId, "Saw", "Hand saw", 5).id();
+
+        BusinessRuleException e = assertThrows(BusinessRuleException.class, () -> itemService.delist(id));
+
+        assertEquals("You can only modify your own items.", e.getMessage());
+        assertEquals("available", itemStatus(id));
+    }
+
     // ---------- relist ----------
 
     @Test
@@ -170,5 +206,17 @@ class ItemServiceTest extends ServiceTestBase {
         assertThrows(BusinessRuleException.class, () -> itemService.relist(id));
 
         assertEquals("available", itemStatus(id));
+    }
+
+    @Test
+    void relistRejectsItemOfAnotherOwner() throws SQLException {
+        long otherId = users.insert("other").id();
+        long id = items.insert(otherId, "Saw", "Hand saw", 5).id();
+        items.updateStatus(id, ItemStatus.UNLISTED);
+
+        BusinessRuleException e = assertThrows(BusinessRuleException.class, () -> itemService.relist(id));
+
+        assertEquals("You can only modify your own items.", e.getMessage());
+        assertEquals("unlisted", itemStatus(id));
     }
 }

@@ -78,9 +78,8 @@ class ConsoleAppTest extends ServiceTestBase {
         };
 
         assertDoesNotThrow(() -> new ConsoleApp(broken, new PrintStream(new ByteArrayOutputStream()),
-                userService, itemService, rentalService).run());
+                userService, itemService, rentalService, session).run());
     }
-
     @Test
     void databaseFailureIsReportedInsteadOfCrashing() {
         db.close(); // every query now fails
@@ -360,7 +359,7 @@ class ConsoleAppTest extends ServiceTestBase {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
         new ConsoleApp(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)), out,
-                userService, itemService, rentalService).run();
+                userService, itemService, rentalService, session).run();
         return bytes.toString(StandardCharsets.UTF_8);
     }
 

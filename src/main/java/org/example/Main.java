@@ -5,9 +5,7 @@ import infrastructure.Database;
 import repository.sqlite.SqliteItemRepository;
 import repository.sqlite.SqliteRentalRepository;
 import repository.sqlite.SqliteUserRepository;
-import service.ItemService;
-import service.RentalService;
-import service.UserService;
+import service.*;
 import transport.ConsoleApp;
 
 import java.io.InputStream;
@@ -38,11 +36,14 @@ public final class Main {
             SqliteItemRepository items = new SqliteItemRepository(db);
             SqliteRentalRepository rentals = new SqliteRentalRepository(db);
 
+            Session session = new Session();
+
             UserService userService = new UserService(users);
-            ItemService itemService = new ItemService(items, rentals);
+            ItemService itemService = new ItemService(items, rentals, session,
+                    new ItemValidator(), new OwnershipChecker(session));
             RentalService rentalService = new RentalService(items, rentals, users, Clock.systemDefaultZone());
 
-            new ConsoleApp(in, out, userService, itemService, rentalService).run();
+            new ConsoleApp(in, out, userService, itemService, rentalService, session).run();
             return 0;
         } catch (DatabaseConnectionException e) {
             err.println("Error: " + e.getMessage());
