@@ -2,6 +2,8 @@ package repository.sqlite;
 
 import domain.Item;
 import domain.ItemStatus;
+import infrastructure.PasswordHasher;
+import infrastructure.Database;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +38,61 @@ class SampleDataTest extends RepositoryTestBase {
     @Test
     void ownerHasAtLeastSixListedItems() {
         assertTrue(items.findByOwner(owner).size() >= 6);
+    }
+
+    @Test
+    void seedHasAvailableListingsAcrossMultipleOwners() throws SQLException {
+        var counts = row("SELECT COUNT(*) AS items, COUNT(DISTINCT owner_id) AS owners "
+                + "FROM listed_items WHERE status = 'available'");
+        assertTrue(((Number) counts.get("items")).longValue() >= 6);
+        assertTrue(((Number) counts.get("owners")).longValue() >= 2);
+    }
+
+    @Test
+    void everyDemoAccountHasAWorkingBcryptCredential() throws SQLException {
+        assertEquals(4, count("users"));
+        assertDemoCredentials(db);
+    }
+
+    @Test
+    void bundledDatabaseHasWorkingDemoAccountsAndMultipleOwners() throws Exception {
+        Path copy = dir.resolve("bundled.db");
+        Files.copy(Path.of("app.db"), copy);
+        try (Database bundled = new Database(copy.toString())) {
+            assertDemoCredentials(bundled);
+            try (var st = bundled.connection().createStatement();
+                 var rs = st.executeQuery("SELECT COUNT(*), COUNT(DISTINCT owner_id) FROM listed_items "
+                         + "WHERE status = 'available'")) {
+                assertTrue(rs.next());
+                assertTrue(rs.getLong(1) >= 6);
+                assertTrue(rs.getLong(2) >= 2);
+            }
+            try (var st = bundled.connection().createStatement();
+                 var violations = st.executeQuery("PRAGMA foreign_key_check")) {
+                assertFalse(violations.next());
+            }
+        }
+    }
+
+    private static void assertDemoCredentials(Database database) throws SQLException {
+        PasswordHasher hasher = new PasswordHasher();
+        SqliteUserRepository users = new SqliteUserRepository(database);
+        try (var ps = database.connection().prepareStatement("SELECT password_hash FROM users WHERE username = ?")) {
+            for (String username : List.of("liisa", "meelis", "kati", "toomas")) {
+                ps.setString(1, username);
+                try (var rs = ps.executeQuery()) {
+                    assertTrue(rs.next());
+                    String hash = rs.getString(1);
+                    String password = username + "-demo-123";
+                    assertTrue(hash.startsWith("$2b$"));
+                    assertNotEquals(password, hash);
+                    assertTrue(hasher.verify(password, hash));
+                    assertFalse(hasher.verify("wrong-password", hash));
+                    assertEquals(hash, users.findPasswordHash(username).orElseThrow());
+                }
+            }
+        }
+        assertTrue(users.findPasswordHash("unknown").isEmpty());
     }
 
     @Test
