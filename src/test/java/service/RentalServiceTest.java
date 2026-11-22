@@ -3,6 +3,7 @@ package service;
 import domain.Item;
 import domain.Rental;
 import domain.RentalStatus;
+
 import domain.User;
 import exception.BusinessRuleException;
 import exception.NotFoundException;
@@ -12,7 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import support.ServiceTestBase;
-import domain.User;
+
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -141,6 +142,7 @@ class RentalServiceTest extends ServiceTestBase {
         Rental closed = rentalService.recordRental(drill, "Bob", 2);
         rentalService.confirmReturn(closed.id());
         rentalService.recordRental(saw, "Carol", 2);
+
         List<RentalView> views = rentalService.activeRentals();
 
         assertEquals(1, views.size());
@@ -151,7 +153,7 @@ class RentalServiceTest extends ServiceTestBase {
     void activeRentalsIsEmptyWhenNothingIsRentedOut() {
         newItem("Ladder");
 
-        assertTrue( rentalService.activeRentals().isEmpty());
+        assertTrue(rentalService.activeRentals().isEmpty());
     }
 
     // ---------- confirmReturn ----------
@@ -192,6 +194,46 @@ class RentalServiceTest extends ServiceTestBase {
 
         assertEquals("This rental is already closed.", e.getMessage());
         assertEquals("available", itemStatus(itemId));
+    }
+
+    @Test
+    void recordRentalRejectsWhenNobodyLoggedIn() throws SQLException {
+        long itemId = newItem("Ladder");
+        session.logout();
+
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> rentalService.recordRental(itemId, "Anna", 2));
+
+        assertEquals("You must be logged in.", e.getMessage());
+        assertEquals(0, count("rentals"));
+    }
+
+    @Test
+    void confirmReturnRejectsNonOwner() throws SQLException {
+        long itemId = newItem("Ladder");
+        Rental rental = rentalService.recordRental(itemId, "Anna", 2);
+        session.login(users.insert("other"));
+
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> rentalService.confirmReturn(rental.id()));
+
+        assertEquals("You can only modify your own items.", e.getMessage());
+        assertEquals("active", row("SELECT status FROM rentals WHERE rental_id = ?", rental.id()).get("status"));
+    }
+
+    @Test
+    void activeRentalsShowsOnlyTheLoggedInOwnersItems() {
+        long mine = newItem("Ladder");
+        rentalService.recordRental(mine, "Anna", 2);
+        User other = users.insert("other");
+        long theirs = items.insert(other.id(), "Saw", "Hand saw", 5).id();
+        session.login(other);
+        rentalService.recordRental(theirs, "Anna", 2);
+
+        List<RentalView> result = rentalService.activeRentals();
+
+        assertEquals(1, result.size());
+        assertEquals("Saw", result.get(0).itemName());
     }
 
     // ---------- helpers ----------
