@@ -2,6 +2,7 @@ package org.example;
 
 import exception.DatabaseConnectionException;
 import infrastructure.Database;
+import infrastructure.PasswordHasher;
 import repository.sqlite.SqliteItemRepository;
 import repository.sqlite.SqliteRentalRepository;
 import repository.sqlite.SqliteUserRepository;
@@ -44,7 +45,8 @@ public final class Main {
             RentalService rentalService = new RentalService(items, rentals, users,
                     Clock.systemDefaultZone(), session, ownership);
 
-            new ConsoleApp(in, out, userService, itemService, rentalService, session).run();
+            AuthService authService = new AuthService(users, new PasswordHasher(), session);
+            new ConsoleApp(in, out, userService, authService, itemService, rentalService, session).run();
             return 0;
         } catch (DatabaseConnectionException e) {
             err.println("Error: " + e.getMessage());

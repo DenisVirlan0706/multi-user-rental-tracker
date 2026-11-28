@@ -3,7 +3,10 @@ package transport;
 import domain.Item;
 import domain.ItemStatus;
 import domain.Rental;
+import infrastructure.PasswordHasher;
 import org.junit.jupiter.api.Test;
+import service.AuthService;
+import service.InMemoryUserRepository;
 import support.ServiceTestBase;
 import domain.User;
 import java.io.*;
@@ -30,16 +33,6 @@ class ConsoleAppTest extends ServiceTestBase {
         assertFalse(output.contains("Welcome!"));
     }
 
-    @Test
-    void registersOwnerWhenNoAccountExistsAndRetriesOnEmptyUsername() throws SQLException {
-        String output = run("", "denis", "5");
-
-        assertTrue(output.contains("Welcome! No account found yet."));
-        assertTrue(output.contains("Error: Username cannot be empty."));
-        assertEquals(1, count("users"));
-        assertEquals("denis", users.findFirst().orElseThrow().username());
-        assertTrue(output.contains("Goodbye!"));
-    }
 
     @Test
     void existingOwnerIsNotCreatedAgain() throws SQLException {
@@ -56,7 +49,7 @@ class ConsoleAppTest extends ServiceTestBase {
 
         String output = run("9", "5");
 
-        assertTrue(output.contains("Please choose 1-5."));
+        assertTrue(output.contains("Please choose 1-6."));
         assertTrue(output.contains("Goodbye!"));
     }
 
@@ -78,13 +71,14 @@ class ConsoleAppTest extends ServiceTestBase {
         };
 
         assertDoesNotThrow(() -> new ConsoleApp(broken, new PrintStream(new ByteArrayOutputStream()),
-                userService, itemService, rentalService, session).run());
+                userService, authService, itemService, rentalService, session).run());
     }
     @Test
     void databaseFailureIsReportedInsteadOfCrashing() {
+        owner();
         db.close(); // every query now fails
 
-        String output = run("5");
+        String output = run("2", "5");
 
         assertTrue(output.contains("Error:"));
     }
@@ -241,24 +235,24 @@ class ConsoleAppTest extends ServiceTestBase {
     // ---------- record a rental ----------
 
     @Test
-    void rentOutAvailableItem() throws SQLException {
+    void rentOutAnotherUsersItem() throws SQLException {
         owner();
-        long id = item("Ladder", ItemStatus.AVAILABLE);
+        long id = otherUsersItem("Ladder", ItemStatus.AVAILABLE);
 
-        String output = run("3", "1", "1", "Anna", "3", "1", "5");
+        String output = run("3", "1", "1", "3", "1", "5");
 
-        assertTrue(output.contains("Rented to Anna until 2026-01-04 12:00."));
+        assertTrue(output.contains("Rented until 2026-01-04 12:00."));
         assertEquals("rented", itemStatus(id));
         assertEquals(1, count("rentals"));
-        assertNotNull(row("SELECT id FROM users WHERE username = ?", "Anna"));
+        assertEquals(ownerId, ((Number) row("SELECT renter_id FROM rentals").get("renter_id")).longValue());
     }
 
     @Test
     void rentRejectsInvalidDurationAndReturnsToMenu() throws SQLException {
         owner();
-        item("Ladder", ItemStatus.AVAILABLE);
+        otherUsersItem("Ladder", ItemStatus.AVAILABLE);
 
-        String output = run("3", "1", "1", "Anna", "0", "5");
+        String output = run("3", "1", "1", "0", "5");
 
         assertTrue(output.contains("Error: Duration must be at least 1 day."));
         assertEquals(0, count("rentals"));
@@ -268,9 +262,9 @@ class ConsoleAppTest extends ServiceTestBase {
     @Test
     void rentRejectsNonNumericDuration() throws SQLException {
         owner();
-        item("Ladder", ItemStatus.AVAILABLE);
+        otherUsersItem("Ladder", ItemStatus.AVAILABLE);
 
-        String output = run("3", "1", "1", "Anna", "abc", "5");
+        String output = run("3", "1", "1", "abc", "5");
 
         assertTrue(output.contains("Error: Duration in days must be a whole number."));
         assertEquals(0, count("rentals"));
@@ -279,7 +273,7 @@ class ConsoleAppTest extends ServiceTestBase {
     @Test
     void rentBackFromDetailChangesNothing() throws SQLException {
         owner();
-        long id = item("Ladder", ItemStatus.AVAILABLE);
+        long id = otherUsersItem("Ladder", ItemStatus.AVAILABLE);
 
         run("3", "1", "2", "2", "5");
 
@@ -288,25 +282,47 @@ class ConsoleAppTest extends ServiceTestBase {
     }
 
     @Test
-    void rentListOnlyContainsAvailableItems() {
+    void browseListShowsOnlyOtherUsersAvailableItems() {
         owner();
-        item("Ladder", ItemStatus.AVAILABLE);
-        item("Drill", ItemStatus.RENTED);
+        item("Ladder", ItemStatus.AVAILABLE);                 // mine: must not show up
+        otherUsersItem("Drill", ItemStatus.AVAILABLE);
+        otherUsersItem("Saw", ItemStatus.RENTED);             // not available: must not show up
 
         String output = run("3", "2", "5");
 
-        assertTrue(output.contains("Ladder"));
+        assertTrue(output.contains("Drill"));
         assertTrue(output.contains("/day"));
-        assertFalse(output.contains("Drill"));
+        assertFalse(output.contains("Ladder"));
+        assertFalse(output.contains("Saw"));
     }
 
+    @Test
+    void rentDetailShowsTheRealOwnerOfTheItem() {
+        owner();
+        otherUsersItem("Ladder", ItemStatus.AVAILABLE);
+
+        String output = run("3", "1", "2", "2", "5");
+
+        assertTrue(output.contains("meelis"));
+        assertFalse(output.contains("denis"));
+    }
+
+    @Test
+    void inventoryDetailShowsTheLoggedInUserAsOwner() {
+        owner();
+        item("Ladder", ItemStatus.AVAILABLE);
+
+        String output = run("2", "1", "2", "2", "5");
+
+        assertTrue(output.contains("denis"));
+    }
     // ---------- confirm a return ----------
 
     @Test
     void confirmReturnClosesRentalAndMakesItemAvailable() throws SQLException {
         owner();
         long id = item("Ladder", ItemStatus.AVAILABLE);
-        Rental rental = rentalService.recordRental(id, "Anna", 2);
+        Rental rental = rentAs("Anna", id, 2);
 
         String output = run("4", "1", "1", "1", "5");
 
@@ -319,7 +335,7 @@ class ConsoleAppTest extends ServiceTestBase {
     void returnDetailShowsRenterAndDatesWithoutChangingAnything() throws SQLException {
         owner();
         long id = item("Ladder", ItemStatus.AVAILABLE);
-        Rental rental = rentalService.recordRental(id, "Anna", 2);
+        Rental rental = rentAs("Anna", id, 2);
 
         String output = run("4", "1", "2", "2", "5");
 
@@ -338,6 +354,117 @@ class ConsoleAppTest extends ServiceTestBase {
         assertTrue(output.contains("(nothing here)"));
     }
 
+    private final InMemoryUserRepository memoryUsers = new InMemoryUserRepository();
+
+    private AuthService memoryAuth() {
+        return new AuthService(memoryUsers, new PasswordHasher(), session);
+    }
+
+    @Test
+    void registerCreatesAccountAndLogsIn() {
+        AuthService auth = memoryAuth();
+
+        String output = run(auth, "2", "alice", "secret", "5");
+
+        assertTrue(output.contains("Account created."));
+        assertTrue(output.contains("=== Rental tracker ==="));
+        assertTrue(memoryUsers.findByUsername("alice").isPresent());
+        assertEquals("alice", session.getCurrentUser().username());
+        assertTrue(output.contains("Goodbye!"));
+    }
+
+    @Test
+    void loginWithCorrectPasswordOpensTheMenu() {
+        AuthService auth = memoryAuth();
+        auth.register("alice", "secret");
+
+        String output = run(auth, "1", "alice", "secret", "5");
+
+        assertTrue(output.contains("=== Rental tracker ==="));
+        assertEquals("alice", session.getCurrentUser().username());
+    }
+
+    @Test
+    void loginWithWrongPasswordShowsErrorAndAsksAgain() {
+        AuthService auth = memoryAuth();
+        auth.register("alice", "secret");
+
+        String output = run(auth, "1", "alice", "wrong", "3");
+
+        assertTrue(output.contains("Error: Invalid username or password."));
+        assertFalse(session.isLoggedIn());
+        assertFalse(output.contains("=== Rental tracker ==="));
+        assertTrue(output.contains("Goodbye!"));
+    }
+
+    @Test
+    void loginWithUnknownUsernameShowsTheSameError() {
+        String output = run(memoryAuth(), "1", "nobody", "secret", "3");
+
+        assertTrue(output.contains("Error: Invalid username or password."));
+        assertFalse(session.isLoggedIn());
+    }
+
+    @Test
+    void registerRejectsTakenUsername() {
+        AuthService auth = memoryAuth();
+        auth.register("alice", "secret");
+
+        String output = run(auth, "2", "alice", "other", "3");
+
+        assertTrue(output.contains("Error: Username already taken."));
+        assertFalse(session.isLoggedIn());
+    }
+
+    @Test
+    void registerRejectsEmptyUsernameAndEmptyPassword() {
+        String output = run(memoryAuth(), "2", "", "x", "2", "bob", "", "3");
+
+        assertTrue(output.contains("Error: Username cannot be empty."));
+        assertTrue(output.contains("Error: Password cannot be empty."));
+        assertTrue(memoryUsers.findFirst().isEmpty());
+    }
+
+    @Test
+    void unknownChoiceOnSignInScreenAsksAgain() {
+        String output = run(memoryAuth(), "9", "3");
+
+        assertTrue(output.contains("Please choose 1-3."));
+        assertTrue(output.contains("Goodbye!"));
+    }
+
+    @Test
+    void exitFromSignInScreenLeavesWithoutLogin() {
+        String output = run(memoryAuth(), "3");
+
+        assertTrue(output.contains("Goodbye!"));
+        assertFalse(session.isLoggedIn());
+    }
+
+    @Test
+    void logoutReturnsToSignInScreen() {
+        AuthService auth = memoryAuth();
+        auth.register("alice", "secret");
+        auth.login("alice", "secret");
+
+        String output = run(auth, "6", "3");
+
+        assertTrue(output.contains("Logged out."));
+        assertTrue(output.contains("=== Sign in ==="));
+        assertFalse(session.isLoggedIn());
+    }
+
+    @Test
+    void anotherUserCanLogInAfterLogout() {
+        AuthService auth = memoryAuth();
+        auth.register("alice", "secret");
+        auth.register("bob", "hunter2");
+        auth.login("alice", "secret");
+
+        run(auth, "6", "1", "bob", "hunter2", "5");
+
+        assertEquals("bob", session.getCurrentUser().username());
+    }
     // ---------- helpers ----------
 
     private void owner() {
@@ -357,16 +484,26 @@ class ConsoleAppTest extends ServiceTestBase {
     }
 
     private String run(String... lines) {
+        return run(authService, lines);
+    }
+
+    private String run(AuthService auth, String... lines) {
         String input = lines.length == 0 ? "" : String.join("\n", lines) + "\n";
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
         new ConsoleApp(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)), out,
-                userService, itemService, rentalService, session).run();
+                userService, auth, itemService, rentalService, session).run();
         return bytes.toString(StandardCharsets.UTF_8);
     }
 
     private static int count(String text, String part) {
         return text.split(Pattern.quote(part), -1).length - 1;
+    }
+    private long otherUsersItem(String name, ItemStatus status) {
+        long otherId = users.findByUsername("meelis").orElseGet(() -> users.insert("meelis")).id();
+        Item item = items.insert(otherId, name, "Description", 10);
+        if (status != ItemStatus.AVAILABLE) items.updateStatus(item.id(), status);
+        return item.id();
     }
 }
 

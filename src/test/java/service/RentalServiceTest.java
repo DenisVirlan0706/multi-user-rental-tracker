@@ -3,14 +3,12 @@ package service;
 import domain.Item;
 import domain.Rental;
 import domain.RentalStatus;
-
 import domain.User;
 import exception.BusinessRuleException;
 import exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import support.ServiceTestBase;
 
@@ -18,7 +16,11 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RentalServiceTest extends ServiceTestBase {
 
@@ -31,11 +33,13 @@ class RentalServiceTest extends ServiceTestBase {
         session.login(owner);
     }
 
+    // ---------- recordRental ----------
+
     @Test
     void recordRentalStoresActiveRentalForNewRenter() throws SQLException {
         long itemId = newItem("Ladder");
 
-        Rental rental = rentalService.recordRental(itemId, "Anna", 3);
+        Rental rental = rentAs("Anna", itemId, 3);
 
         Map<String, Object> stored = row("SELECT * FROM rentals WHERE rental_id = ?", rental.id());
         assertEquals(itemId, ((Number) stored.get("item_id")).longValue());
@@ -46,26 +50,14 @@ class RentalServiceTest extends ServiceTestBase {
     }
 
     @Test
-    void recordRentalTrimsRenterName() throws SQLException {
+    void recordRentalStoresLoggedInUserAsRenter() throws SQLException {
         long itemId = newItem("Ladder");
 
-        rentalService.recordRental(itemId, "  Anna  ", 1);
+        Rental rental = rentAs("anna", itemId, 2);
 
-        assertNotNull(row("SELECT id FROM users WHERE username = ?", "Anna"));
-        assertEquals(2, count("users")); // owner + Anna
-    }
-
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {"   ", "\t"})
-    void recordRentalRejectsBlankRenterName(String name) throws SQLException {
-        long itemId = newItem("Ladder");
-
-        BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> rentalService.recordRental(itemId, name, 2));
-
-        assertEquals("Renter name cannot be empty.", e.getMessage());
-        assertNothingWritten(itemId);
+        long annaId = users.findByUsername("anna").orElseThrow().id();
+        assertEquals(annaId, ((Number) row("SELECT renter_id FROM rentals WHERE rental_id = ?",
+                rental.id()).get("renter_id")).longValue());
     }
 
     @ParameterizedTest
@@ -74,7 +66,7 @@ class RentalServiceTest extends ServiceTestBase {
         long itemId = newItem("Ladder");
 
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> rentalService.recordRental(itemId, "Anna", days));
+                () -> rentalService.recordRental(itemId, days));
 
         assertEquals("Duration must be at least 1 day.", e.getMessage());
         assertNothingWritten(itemId);
@@ -83,10 +75,10 @@ class RentalServiceTest extends ServiceTestBase {
     @Test
     void recordRentalRejectsRentedItem() throws SQLException {
         long itemId = newItem("Ladder");
-        rentalService.recordRental(itemId, "Anna", 2);
+        rentAs("Anna", itemId, 2);
 
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> rentalService.recordRental(itemId, "Bob", 2));
+                () -> rentAs("Bob", itemId, 2));
 
         assertEquals("'Ladder' is not available for rent (status: rented).", e.getMessage());
         assertEquals(1, count("rentals"));
@@ -98,7 +90,7 @@ class RentalServiceTest extends ServiceTestBase {
         itemService.delist(itemId);
 
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> rentalService.recordRental(itemId, "Anna", 2));
+                () -> rentAs("Anna", itemId, 2));
 
         assertEquals("'Ladder' is not available for rent (status: unlisted).", e.getMessage());
         assertEquals(0, count("rentals"));
@@ -106,8 +98,31 @@ class RentalServiceTest extends ServiceTestBase {
 
     @Test
     void recordRentalFailsForUnknownItem() throws SQLException {
-        assertThrows(NotFoundException.class, () -> rentalService.recordRental(999L, "Anna", 2));
+        assertThrows(NotFoundException.class, () -> rentalService.recordRental(999L, 2));
 
+        assertEquals(0, count("rentals"));
+    }
+
+    @Test
+    void recordRentalRejectsOwnItem() throws SQLException {
+        long itemId = newItem("Ladder");
+
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> rentalService.recordRental(itemId, 2));
+
+        assertEquals("You cannot rent your own item.", e.getMessage());
+        assertEquals(0, count("rentals"));
+    }
+
+    @Test
+    void recordRentalRejectsWhenNobodyLoggedIn() throws SQLException {
+        long itemId = newItem("Ladder");
+        session.logout();
+
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> rentalService.recordRental(itemId, 2));
+
+        assertEquals("You must be logged in.", e.getMessage());
         assertEquals(0, count("rentals"));
     }
 
@@ -117,8 +132,8 @@ class RentalServiceTest extends ServiceTestBase {
     void activeRentalsAreSortedBySoonestDueDateAndMappedToViews() {
         long ladder = newItem("Ladder");
         long drill = newItem("Drill");
-        rentalService.recordRental(ladder, "Anna", 5);
-        rentalService.recordRental(drill, "Bob", 1);
+        rentAs("Anna", ladder, 5);
+        rentAs("Bob", drill, 1);
 
         List<RentalView> views = rentalService.activeRentals();
 
@@ -138,10 +153,10 @@ class RentalServiceTest extends ServiceTestBase {
         long drill = newItem("Drill");
         long otherOwner = users.insert("other").id();
         long saw = items.insert(otherOwner, "Saw", "Hand saw", 5).id();
-        rentalService.recordRental(ladder, "Anna", 2);
-        Rental closed = rentalService.recordRental(drill, "Bob", 2);
+        rentAs("Anna", ladder, 2);
+        Rental closed = rentAs("Bob", drill, 2);
         rentalService.confirmReturn(closed.id());
-        rentalService.recordRental(saw, "Carol", 2);
+        rentAs("Carol", saw, 2);
 
         List<RentalView> views = rentalService.activeRentals();
 
@@ -156,12 +171,27 @@ class RentalServiceTest extends ServiceTestBase {
         assertTrue(rentalService.activeRentals().isEmpty());
     }
 
+    @Test
+    void activeRentalsShowsOnlyTheLoggedInOwnersItems() {
+        long mine = newItem("Ladder");
+        rentAs("Anna", mine, 2);
+        User other = users.insert("other");
+        long theirs = items.insert(other.id(), "Saw", "Hand saw", 5).id();
+        session.login(other);
+        rentAs("Anna", theirs, 2);
+
+        List<RentalView> result = rentalService.activeRentals();
+
+        assertEquals(1, result.size());
+        assertEquals("Saw", result.get(0).itemName());
+    }
+
     // ---------- confirmReturn ----------
 
     @Test
     void confirmReturnClosesRentalAndMakesItemAvailable() throws SQLException {
         long itemId = newItem("Ladder");
-        Rental rental = rentalService.recordRental(itemId, "Anna", 2);
+        Rental rental = rentAs("Anna", itemId, 2);
 
         rentalService.confirmReturn(rental.id());
 
@@ -174,7 +204,7 @@ class RentalServiceTest extends ServiceTestBase {
     @Test
     void confirmReturnKeepsItemUnlistedWhenDelistedWhileOut() throws SQLException {
         long itemId = newItem("Ladder");
-        Rental rental = rentalService.recordRental(itemId, "Anna", 2);
+        Rental rental = rentAs("Anna", itemId, 2);
         itemService.delist(itemId);
 
         rentalService.confirmReturn(rental.id());
@@ -186,7 +216,7 @@ class RentalServiceTest extends ServiceTestBase {
     @Test
     void confirmReturnRejectsAlreadyClosedRental() throws SQLException {
         long itemId = newItem("Ladder");
-        Rental rental = rentalService.recordRental(itemId, "Anna", 2);
+        Rental rental = rentAs("Anna", itemId, 2);
         rentalService.confirmReturn(rental.id());
 
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
@@ -197,21 +227,9 @@ class RentalServiceTest extends ServiceTestBase {
     }
 
     @Test
-    void recordRentalRejectsWhenNobodyLoggedIn() throws SQLException {
-        long itemId = newItem("Ladder");
-        session.logout();
-
-        BusinessRuleException e = assertThrows(BusinessRuleException.class,
-                () -> rentalService.recordRental(itemId, "Anna", 2));
-
-        assertEquals("You must be logged in.", e.getMessage());
-        assertEquals(0, count("rentals"));
-    }
-
-    @Test
     void confirmReturnRejectsNonOwner() throws SQLException {
         long itemId = newItem("Ladder");
-        Rental rental = rentalService.recordRental(itemId, "Anna", 2);
+        Rental rental = rentAs("Anna", itemId, 2);
         session.login(users.insert("other"));
 
         BusinessRuleException e = assertThrows(BusinessRuleException.class,
@@ -219,21 +237,6 @@ class RentalServiceTest extends ServiceTestBase {
 
         assertEquals("You can only modify your own items.", e.getMessage());
         assertEquals("active", row("SELECT status FROM rentals WHERE rental_id = ?", rental.id()).get("status"));
-    }
-
-    @Test
-    void activeRentalsShowsOnlyTheLoggedInOwnersItems() {
-        long mine = newItem("Ladder");
-        rentalService.recordRental(mine, "Anna", 2);
-        User other = users.insert("other");
-        long theirs = items.insert(other.id(), "Saw", "Hand saw", 5).id();
-        session.login(other);
-        rentalService.recordRental(theirs, "Anna", 2);
-
-        List<RentalView> result = rentalService.activeRentals();
-
-        assertEquals(1, result.size());
-        assertEquals("Saw", result.get(0).itemName());
     }
 
     // ---------- helpers ----------

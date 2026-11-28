@@ -1,19 +1,17 @@
 package support;
 
 import domain.Item;   // șterge importul dacă IntelliJ îl marchează ca nefolosit
+import domain.Rental;
+import domain.User;
 import infrastructure.Database;            // <- ajustează pachetul dacă e altul
+import infrastructure.PasswordHasher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 import repository.sqlite.SqliteItemRepository;     // <- ajustează pachetul
 import repository.sqlite.SqliteRentalRepository;   // <- ajustează pachetul
 import repository.sqlite.SqliteUserRepository;     // <- ajustează pachetul
-import service.ItemService;
-import service.ItemValidator;
-import service.OwnershipChecker;
-import service.RentalService;
-import service.Session;
-import service.UserService;
+import service.*;
 
 import java.nio.file.Path;
 import java.sql.PreparedStatement;
@@ -25,6 +23,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import domain.Rental;
+import domain.User;
 
 public abstract class ServiceTestBase {
 
@@ -41,6 +41,7 @@ public abstract class ServiceTestBase {
     protected UserService userService;
     protected ItemService itemService;
     protected RentalService rentalService;
+    protected AuthService authService;
 
     @BeforeEach
     protected void openDatabase() {
@@ -53,6 +54,7 @@ public abstract class ServiceTestBase {
         userService = new UserService(users);
         itemService = new ItemService(items, rentals, session, new ItemValidator(), ownership);
         rentalService = new RentalService(items, rentals, users, CLOCK, session, ownership);
+        authService = new AuthService(users, new PasswordHasher(), session);
     }
 
 
@@ -90,5 +92,15 @@ public abstract class ServiceTestBase {
      */
     protected String itemStatus(long itemId) throws SQLException {
         return (String) row("SELECT status FROM listed_items WHERE item_id = ?", itemId).get("status");
+    }
+    protected Rental rentAs(String renterName, long itemId, int days) {
+        User owner = session.getCurrentUser();
+        User renter = users.findByUsername(renterName).orElseGet(() -> users.insert(renterName));
+        session.login(renter);
+        try {
+            return rentalService.recordRental(itemId, days);
+        } finally {
+            session.login(owner);
+        }
     }
 }

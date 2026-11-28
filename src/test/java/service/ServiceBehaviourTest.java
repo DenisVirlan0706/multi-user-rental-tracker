@@ -8,7 +8,7 @@ import infrastructure.Database;
 import org.junit.jupiter.api.Test;
 import repository.sqlite.SqliteUserRepository;
 import support.ServiceTestBase;
-import domain.User;
+
 import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -49,7 +49,7 @@ class ServiceBehaviourTest extends ServiceTestBase {
     void recordingRentalSetsItemToRented() throws SQLException {
         long itemId = availableItem();
 
-        rentalService.recordRental(itemId, "Anna", 3);
+        rentAs("Anna", itemId, 3);
 
         assertEquals("rented", itemStatus(itemId));
         assertEquals(1, count("rentals"));
@@ -58,7 +58,7 @@ class ServiceBehaviourTest extends ServiceTestBase {
     @Test
     void confirmingReturnSetsItemBackToAvailable() throws SQLException {
         long itemId = availableItem();
-        Rental rental = rentalService.recordRental(itemId, "Anna", 3);
+        Rental rental = rentAs("Anna", itemId, 3);
 
         rentalService.confirmReturn(rental.id());
 
@@ -68,7 +68,7 @@ class ServiceBehaviourTest extends ServiceTestBase {
     @Test
     void confirmingReturnKeepsItemUnlistedWhenDelistedWhileOut() throws SQLException {
         long itemId = availableItem();
-        Rental rental = rentalService.recordRental(itemId, "Anna", 3);
+        Rental rental = rentAs("Anna", itemId, 3);
         itemService.delist(itemId);
         assertEquals("unlisted", itemStatus(itemId));
 
@@ -82,9 +82,9 @@ class ServiceBehaviourTest extends ServiceTestBase {
     @Test
     void alreadyRentedItemCannotBeRentedAgain() throws SQLException {
         long itemId = availableItem();
-        rentalService.recordRental(itemId, "Anna", 3);
+        rentAs("Anna", itemId, 3);
 
-        assertThrows(BusinessRuleException.class, () -> rentalService.recordRental(itemId, "Bob", 2));
+        assertThrows(BusinessRuleException.class, () -> rentAs("Bob", itemId, 2));
 
         assertEquals(1, count("rentals"));
         assertEquals("rented", itemStatus(itemId));
@@ -95,30 +95,32 @@ class ServiceBehaviourTest extends ServiceTestBase {
         long itemId = availableItem();
         itemService.delist(itemId);
 
-        assertThrows(BusinessRuleException.class, () -> rentalService.recordRental(itemId, "Anna", 2));
+        assertThrows(BusinessRuleException.class, () -> rentAs("Anna", itemId, 2));
 
         assertEquals(0, count("rentals"));
         assertEquals("unlisted", itemStatus(itemId));
     }
 
     @Test
-    void rentingToExistingUsernameReusesThatRecord() throws SQLException {
+    void sameRenterCanRentSeveralItems() throws SQLException {
         long first = availableItem();
         long second = items.insert(users.findFirst().orElseThrow().id(), "Drill", "Cordless", 8).id();
 
-        rentalService.recordRental(first, "Anna", 2);
-        long usersAfterFirst = count("users");
-        rentalService.recordRental(second, "Anna", 4);
+        Rental firstRental = rentAs("Anna", first, 2);
+        Rental secondRental = rentAs("Anna", second, 4);
 
-        assertEquals(usersAfterFirst, count("users"));
-        assertEquals(1, ((Number) row("SELECT COUNT(*) AS n FROM users WHERE username = ?", "Anna").get("n")).intValue());
+        long annaId = users.findByUsername("Anna").orElseThrow().id();
+        assertEquals(annaId, renterOf(firstRental));
+        assertEquals(annaId, renterOf(secondRental));
+        assertEquals(2, count("rentals"));
+        assertEquals(2, count("users")); // owner + Anna, nobody else was created
     }
 
     @Test
     void endTimeIsStartTimePlusDaysEntered() {
         long itemId = availableItem();
 
-        Rental recorded = rentalService.recordRental(itemId, "Anna", 5);
+        Rental recorded = rentAs("Anna", itemId, 5);
         Rental stored = rentals.findById(recorded.id()); // read back from the SQLite file
 
         assertEquals(NOW, stored.start());
@@ -133,5 +135,8 @@ class ServiceBehaviourTest extends ServiceTestBase {
         session.login(owner);
         return items.insert(owner.id(), "Ladder", "Aluminium", 10).id();
     }
-}
 
+    private long renterOf(Rental rental) throws SQLException {
+        return ((Number) row("SELECT renter_id FROM rentals WHERE rental_id = ?", rental.id()).get("renter_id")).longValue();
+    }
+}

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import service.AuthService;
 
 public class ConsoleApp {
     private static final int PAGE_SIZE = 5;
@@ -31,9 +32,9 @@ public class ConsoleApp {
     private final ItemService items;
     private final RentalService rentals;
     private final Session session;
-    private User owner;
+    private final AuthService auth;
 
-    public ConsoleApp(InputStream in, PrintStream out, UserService users, ItemService items,
+    public ConsoleApp(InputStream in, PrintStream out, UserService users, AuthService auth, ItemService items,
                       RentalService rentals, Session session) {
         this.in = new BufferedReader(new InputStreamReader(in));
         this.out = out;
@@ -41,59 +42,88 @@ public class ConsoleApp {
         this.items = items;
         this.rentals = rentals;
         this.session = session;
+        this.auth = auth;
     }
 
     /** Runs until the user exits (or input ends). The caller closes the database afterwards. */
     public void run() {
         try {
-            owner = users.loadOwner().orElseGet(this::registerOwner);
-            session.login(owner);
-            menuLoop();
+            while (true) {
+                if (!session.isLoggedIn() && !authScreen()) return; // Exit chosen on the sign-in screen
+                if (menuLoop()) return;                             // true = Exit, false = logged out
+            }
         } catch (InputClosed e) {
             // input ended: leave cleanly
         } catch (RepositoryException | BusinessRuleException e) {
             out.println("Error: " + e.getMessage());
         }
     }
-
-    private User registerOwner() {
-        out.println("Welcome! No account found yet.");
+    private boolean authScreen() {
         while (true) {
+            out.println();
+            out.println("=== Sign in ===");
+            out.println("1) Log in");
+            out.println("2) Register");
+            out.println("3) Exit");
+            String choice = ask(">");
             try {
-                return users.createOwner(ask("Choose a username"));
-            } catch (BusinessRuleException e) {
+                switch (choice) {
+                    case "1" -> {
+                        auth.login(ask("Username"), ask("Password"));
+                        return true;
+                    }
+                    case "2" -> {
+                        String name = ask("Username");
+                        String password = ask("Password");
+                        User created = auth.register(name, password);
+                        session.login(created);
+                        out.println("Account created. You are logged in as " + created.username() + ".");
+                        return true;
+                    }
+                    case "3" -> {
+                        out.println("Goodbye!");
+                        return false;
+                    }
+                    default -> out.println("Please choose 1-3.");
+                }
+            } catch (RepositoryException | BusinessRuleException e) {
                 out.println("Error: " + e.getMessage());
             }
         }
     }
 
-    private void menuLoop() {
+
+    private boolean menuLoop() {
         while (true) {
             out.println();
             out.println("=== Rental tracker ===");
             out.println("1) List an item");
             out.println("2) View my inventory");
-            out.println("3) Record a rental");
+            out.println("3) Browse and rent an item");
             out.println("4) Confirm a return");
             out.println("5) Exit");
+            out.println("6) Log out");
             String choice = ask(">");
             try {
                 switch (choice) {
                     case "1" -> listItem();
                     case "2" -> pagedList("My inventory", items::inventory,
                             i -> String.format("%-12s %s", i.name(), i.status().dbValue()), this::inventoryDetail);
-                    case "3" -> pagedList("Available items", items::availableItems,
+                    case "3" -> pagedList("Items to rent", items::browseAvailable,
                             i -> String.format("%-12s %d/day", i.name(), i.costPerDay()), this::rentDetail);
                     case "4" -> pagedList("Items out", rentals::activeRentals,
                             v -> String.format("%-12s %s", v.itemName(), v.renterUsername()), this::returnDetail);
-                    case "5" -> { out.println("Goodbye!"); return; }
-                    default -> out.println("Please choose 1-5.");
+                    case "5" -> { out.println("Goodbye!"); return true; }
+                    case "6" -> { auth.logout(); out.println("Logged out."); return false; }
+                    default -> out.println("Please choose 1-6.");
                 }
             } catch (RepositoryException | BusinessRuleException e) {
                 out.println("Error: " + e.getMessage()); // tell the user, go back to the menu
             }
         }
     }
+
+
 
     // ---------- features ----------
 
@@ -118,13 +148,12 @@ public class ConsoleApp {
 
     private void rentDetail(Item item) {
         printItem(item);
-        out.println("1) Rent out");
+        out.println("1) Rent");
         out.println("2) Back to list");
         if (ask(">").equals("1")) {
-            String renter = ask("Renter name");
             int days = parseInt("Duration in days", ask("Duration in days"));
-            Rental rental = rentals.recordRental(item.id(), renter, days);
-            out.println("Rented to " + renter.trim() + " until " + rental.end().format(FMT) + ".");
+            Rental rental = rentals.recordRental(item.id(), days);
+            out.println("Rented until " + rental.end().format(FMT) + ".");
         }
     }
 
@@ -147,7 +176,7 @@ public class ConsoleApp {
         out.printf("%-14s %s%n", "description", i.description());
         out.printf("%-14s %d%n", "cost per day", i.costPerDay());
         out.printf("%-14s %s%n", "status", i.status().dbValue());
-        out.printf("%-14s %s%n", "owner", owner.username());
+        out.printf("%-14s %s%n", "owner", users.usernameOf(i.ownerId()));
         out.printf("%-14s %s%n", "listed", i.createdAt().format(FMT));
     }
 

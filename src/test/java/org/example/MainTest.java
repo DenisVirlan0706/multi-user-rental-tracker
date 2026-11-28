@@ -26,13 +26,15 @@ class MainTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
 
-        int code = Main.run(path, input("denis", "5"), print(out), print(err));
+        int code = Main.run(path, input("2", "denis", "secret", "5"), print(out), print(err));
 
         assertEquals(0, code);
         assertTrue(text(out).contains("Goodbye!"));
         assertEquals("", text(err));
         try (Database reopened = new Database(path)) {
-            assertEquals("denis", new SqliteUserRepository(reopened).findFirst().orElseThrow().username());
+            SqliteUserRepository stored = new SqliteUserRepository(reopened);
+            assertEquals("denis", stored.findFirst().orElseThrow().username());
+            assertTrue(stored.findPasswordHash("denis").isPresent());
         }
     }
 
@@ -63,7 +65,7 @@ class MainTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         int[] exitCode = {-1};
         try {
-            System.setIn(input("denis", "5"));
+            System.setIn(input("3"));   // Exit de pe ecranul de autentificare
             System.setOut(print(out));
             Main.exitHandler = code -> exitCode[0] = code;
 

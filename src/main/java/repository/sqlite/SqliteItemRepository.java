@@ -55,7 +55,15 @@ public class SqliteItemRepository implements ItemRepository {
                     ps.setString(2, status.dbValue());
                 }, this::map);
     }
-
+    @Override
+    public List<Item> findByStatusNotOwnedBy(ItemStatus status, long ownerId) {
+        return jdbc.list("Find " + status.dbValue() + " items not owned by " + ownerId,
+                SELECT + " WHERE status = ? AND owner_id <> ? ORDER BY item_id",
+                ps -> {
+                    ps.setString(1, status.dbValue());
+                    ps.setLong(2, ownerId);
+                }, this::map);
+    }
     @Override
     public void updateStatus(long itemId, ItemStatus status) {
         writeStatus(itemId, status.dbValue());

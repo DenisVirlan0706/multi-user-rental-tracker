@@ -19,4 +19,7 @@ public class UserService {
         }
         return users.insert(username.trim());
     }
+    public String usernameOf(long userId) {
+        return users.findById(userId).username();
+    }
 }

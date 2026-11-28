@@ -92,7 +92,45 @@ class SqliteItemRepositoryTest extends RepositoryTestBase {
         assertEquals(List.of(drill), ids(items.findByOwnerAndStatus(owner, ItemStatus.RENTED)));
         assertEquals(List.of(), ids(items.findByOwnerAndStatus(owner, ItemStatus.UNLISTED)));
     }
+    @Test
+    void findByStatusNotOwnedByExcludesTheGivenOwner() {
+        long other = new SqliteUserRepository(db).insert("meelis").id();
+        items.insert(owner, "Ladder", "Ladder", 5);
+        long kayak = items.insert(other, "Kayak", "Kayak", 20).id();
 
+        assertEquals(List.of(kayak), ids(items.findByStatusNotOwnedBy(ItemStatus.AVAILABLE, owner)));
+    }
+
+    @Test
+    void findByStatusNotOwnedByFiltersByStatus() {
+        long other = new SqliteUserRepository(db).insert("meelis").id();
+        long kayak = items.insert(other, "Kayak", "Kayak", 20).id();
+        long tent = items.insert(other, "Tent", "Tent", 12).id();
+        items.updateStatus(tent, ItemStatus.RENTED);
+
+        assertEquals(List.of(kayak), ids(items.findByStatusNotOwnedBy(ItemStatus.AVAILABLE, owner)));
+        assertEquals(List.of(tent), ids(items.findByStatusNotOwnedBy(ItemStatus.RENTED, owner)));
+        assertEquals(List.of(), ids(items.findByStatusNotOwnedBy(ItemStatus.UNLISTED, owner)));
+    }
+
+    @Test
+    void findByStatusNotOwnedByReturnsSeveralOwnersInListingOrder() {
+        SqliteUserRepository users = new SqliteUserRepository(db);
+        long other = users.insert("meelis").id();
+        long third = users.insert("kati").id();
+        long kayak = items.insert(other, "Kayak", "Kayak", 20).id();
+        items.insert(owner, "Ladder", "Ladder", 5);
+        long tent = items.insert(third, "Tent", "Tent", 12).id();
+
+        assertEquals(List.of(kayak, tent), ids(items.findByStatusNotOwnedBy(ItemStatus.AVAILABLE, owner)));
+    }
+
+    @Test
+    void findByStatusNotOwnedByIsEmptyWhenOnlyThatOwnerHasItems() {
+        items.insert(owner, "Ladder", "Ladder", 5);
+
+        assertEquals(List.of(), ids(items.findByStatusNotOwnedBy(ItemStatus.AVAILABLE, owner)));
+    }
     // ---------- update ----------
 
     @Test
@@ -156,4 +194,6 @@ class SqliteItemRepositoryTest extends RepositoryTestBase {
     private static List<Long> ids(List<Item> list) {
         return list.stream().map(Item::id).toList();
     }
+
+
 }

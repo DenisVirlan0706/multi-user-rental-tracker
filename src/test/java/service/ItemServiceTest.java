@@ -15,8 +15,12 @@ import support.ServiceTestBase;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ItemServiceTest extends ServiceTestBase {
 
@@ -27,6 +31,12 @@ class ItemServiceTest extends ServiceTestBase {
         User owner = users.insert("owner");
         ownerId = owner.id();
         session.login(owner);
+    }
+
+    private User loginAs(String username) {
+        User u = users.findByUsername(username).orElseGet(() -> users.insert(username));
+        session.login(u);
+        return u;
     }
 
     // ---------- listItem ----------
@@ -132,6 +142,62 @@ class ItemServiceTest extends ServiceTestBase {
         assertEquals("Ladder", result.get(0).name());
     }
 
+    // ---------- browseAvailable ----------
+
+    @Test
+    void browseAvailableRequiresLogin() {
+        session.logout();
+
+        assertThrows(BusinessRuleException.class, () -> itemService.browseAvailable());
+    }
+
+    @Test
+    void browseAvailableShowsOtherUsersAvailableItems() {
+        loginAs("alice");
+        Item ladder = itemService.listItem("Ladder", "Long ladder", 5);
+        Item drill = itemService.listItem("Drill", "Power drill", 7);
+        Item saw = itemService.listItem("Saw", "Hand saw", 3);
+        itemService.delist(saw.id()); // UNLISTED, must not show up
+
+        loginAs("bob");
+        Set<Long> ids = itemService.browseAvailable().stream()
+                .map(Item::id).collect(Collectors.toSet());
+
+        assertEquals(Set.of(ladder.id(), drill.id()), ids);
+    }
+
+    @Test
+    void browseAvailableExcludesOwnItems() {
+        loginAs("alice");
+        itemService.listItem("Ladder", "Long ladder", 5);
+
+        assertTrue(itemService.browseAvailable().isEmpty());
+    }
+
+    @Test
+    void browseAvailableIncludesItemsFromSeveralOwners() {
+        loginAs("alice");
+        Item ladder = itemService.listItem("Ladder", "Long ladder", 5);
+        loginAs("carol");
+        Item tent = itemService.listItem("Tent", "Two person tent", 9);
+
+        loginAs("bob");
+        Set<Long> ids = itemService.browseAvailable().stream()
+                .map(Item::id).collect(Collectors.toSet());
+
+        assertEquals(Set.of(ladder.id(), tent.id()), ids);
+    }
+
+    @Test
+    void browseAvailableHidesRentedItems() {
+        loginAs("alice");
+        Item ladder = itemService.listItem("Ladder", "Long ladder", 5);
+        rentAs("bob", ladder.id(), 2); // ladder becomes RENTED
+
+        loginAs("carol");
+        assertTrue(itemService.browseAvailable().isEmpty());
+    }
+
     // ---------- delist ----------
 
     @Test
@@ -146,7 +212,7 @@ class ItemServiceTest extends ServiceTestBase {
     @Test
     void delistMovesRentedItemToUnlisted() throws SQLException {
         long id = items.insert(ownerId, "Ladder", "Aluminium", 10).id();
-        rentalService.recordRental(id, "Anna", 2);
+        rentAs("Anna", id, 2);
 
         itemService.delist(id);
 
@@ -189,7 +255,7 @@ class ItemServiceTest extends ServiceTestBase {
     @Test
     void relistRejectsItemStillOnActiveRental() throws SQLException {
         long id = items.insert(ownerId, "Ladder", "Aluminium", 10).id();
-        Rental rental = rentalService.recordRental(id, "Anna", 2);
+        Rental rental = rentAs("Anna", id, 2);
         itemService.delist(id); // delisted while out
 
         BusinessRuleException e = assertThrows(BusinessRuleException.class, () -> itemService.relist(id));

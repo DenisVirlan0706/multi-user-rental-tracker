@@ -10,6 +10,6 @@ public interface ItemRepository {
     Item findById(long id);
     List<Item> findByOwner(long ownerId);
     List<Item> findByOwnerAndStatus(long ownerId, ItemStatus status);
+    List<Item> findByStatusNotOwnedBy(ItemStatus status, long ownerId);
     void updateStatus(long itemId, ItemStatus status);
-
 }

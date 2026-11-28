@@ -38,7 +38,9 @@ public class ItemService {
     public List<Item> availableItems() {
         return items.findByOwnerAndStatus(currentUserId(), ItemStatus.AVAILABLE);
     }
-
+    public List<Item> browseAvailable() {
+        return items.findByStatusNotOwnedBy(ItemStatus.AVAILABLE, currentUserId());
+    }
     public void delist(long itemId) {
         Item item = items.findById(itemId);
         ownership.requireOwner(item);

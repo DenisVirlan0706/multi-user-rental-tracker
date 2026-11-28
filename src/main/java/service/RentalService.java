@@ -31,23 +31,25 @@ public class RentalService {
         this.ownership = ownership;
     }
 
-    public Rental recordRental(long itemId, String renterName, int days) {
+    public Rental recordRental(long itemId, int days) {
         requireLoggedIn();
-        if (renterName == null || renterName.isBlank()) throw new BusinessRuleException("Renter name cannot be empty.");
         if (days < 1) throw new BusinessRuleException("Duration must be at least 1 day.");
 
         Item item = items.findById(itemId);
+        User renter = session.getCurrentUser();
+        if (item.ownerId() == renter.id()) {
+            throw new BusinessRuleException("You cannot rent your own item.");
+        }
         if (item.status() != ItemStatus.AVAILABLE) {
             throw new BusinessRuleException("'" + item.name() + "' is not available for rent (status: "
                     + item.status().dbValue() + ").");
         }
-        String name = renterName.trim();
-        User renter = users.findByUsername(name).orElseGet(() -> users.insert(name)); // reuse, never duplicate
         LocalDateTime start = LocalDateTime.now(clock);
         Rental rental = rentals.insert(itemId, renter.id(), start, start.plusDays(days));
         machine.moveTo(item, ItemStatus.RENTED);
         return rental;
     }
+
 
     /** Active rentals of the logged-in owner's items, soonest due date first. */
     public List<RentalView> activeRentals() {

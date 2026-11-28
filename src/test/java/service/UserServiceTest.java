@@ -2,6 +2,7 @@ package service;
 
 import domain.User;
 import exception.BusinessRuleException;
+import exception.NotFoundException;
 import exception.UniqueViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,5 +58,25 @@ class UserServiceTest extends ServiceTestBase {
         assertThrows(UniqueViolationException.class, () -> userService.createOwner("denis"));
 
         assertEquals(1, count("users"));
+    }
+    @Test
+    void usernameOfReturnsTheNameOfAnExistingUser() {
+        long id = users.insert("alice").id();
+
+        assertEquals("alice", userService.usernameOf(id));
+    }
+
+    @Test
+    void usernameOfDifferentUsersReturnsDifferentNames() {
+        long aliceId = users.insert("alice").id();
+        long bobId = users.insert("bob").id();
+
+        assertEquals("alice", userService.usernameOf(aliceId));
+        assertEquals("bob", userService.usernameOf(bobId));
+    }
+
+    @Test
+    void usernameOfMissingUserThrowsNotFound() {
+        assertThrows(NotFoundException.class, () -> userService.usernameOf(999));
     }
 }
