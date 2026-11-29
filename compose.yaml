@@ -1,0 +1,11 @@
+services:
+  tracker:
+    build: .
+    image: rental-tracker
+    stdin_open: true
+    tty: true
+    volumes:
+      - rental-data:/data
+
+volumes:
+  rental-data:

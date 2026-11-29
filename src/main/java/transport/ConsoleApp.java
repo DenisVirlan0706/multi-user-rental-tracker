@@ -15,16 +15,31 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+
 import service.AuthService;
+import domain.Item;
+import domain.ItemStatus;
+import domain.Rental;
+import domain.User;
+import exception.BusinessRuleException;
+import exception.RepositoryException;
+import infrastructure.AppLogger;
+import service.ItemService;
+import service.RentalService;
+import service.RentalView;
+import service.UserService;
+
 
 public class ConsoleApp {
     private static final int PAGE_SIZE = 5;
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    private static final class InputClosed extends RuntimeException {}
+    private static final class InputClosed extends RuntimeException {
+    }
 
     private final BufferedReader in;
     private final PrintStream out;
@@ -45,7 +60,9 @@ public class ConsoleApp {
         this.auth = auth;
     }
 
-    /** Runs until the user exits (or input ends). The caller closes the database afterwards. */
+    /**
+     * Runs until the user exits (or input ends). The caller closes the database afterwards.
+     */
     public void run() {
         try {
             while (true) {
@@ -55,9 +72,15 @@ public class ConsoleApp {
         } catch (InputClosed e) {
             // input ended: leave cleanly
         } catch (RepositoryException | BusinessRuleException e) {
-            out.println("Error: " + e.getMessage());
+            reportFailure(e);
+        } catch (RuntimeException e) {
+            unexpectedFailure(e);
         }
     }
+
+    /**
+     * Returns true when the user is logged in, false when they chose Exit.
+     */
     private boolean authScreen() {
         while (true) {
             out.println();
@@ -87,12 +110,14 @@ public class ConsoleApp {
                     default -> out.println("Please choose 1-3.");
                 }
             } catch (RepositoryException | BusinessRuleException e) {
-                out.println("Error: " + e.getMessage());
+                reportFailure(e);
             }
         }
     }
 
-
+    /**
+     * Returns true when the user chose Exit, false when they logged out.
+     */
     private boolean menuLoop() {
         while (true) {
             out.println();
@@ -113,17 +138,26 @@ public class ConsoleApp {
                             i -> String.format("%-12s %d/day", i.name(), i.costPerDay()), this::rentDetail);
                     case "4" -> pagedList("Items out", rentals::activeRentals,
                             v -> String.format("%-12s %s", v.itemName(), v.renterUsername()), this::returnDetail);
-                    case "5" -> { out.println("Goodbye!"); return true; }
-                    case "6" -> { auth.logout(); out.println("Logged out."); return false; }
+                    case "5" -> {
+                        out.println("Goodbye!");
+                        return true;
+                    }
+                    case "6" -> {
+                        auth.logout();
+                        out.println("Logged out.");
+                        return false;
+                    }
                     default -> out.println("Please choose 1-6.");
                 }
+            } catch (InputClosed e) {
+                throw e;
             } catch (RepositoryException | BusinessRuleException e) {
-                out.println("Error: " + e.getMessage()); // tell the user, go back to the menu
+                reportFailure(e);
+            } catch (RuntimeException e) {
+                unexpectedFailure(e);
             }
         }
     }
-
-
 
     // ---------- features ----------
 
@@ -141,7 +175,8 @@ public class ConsoleApp {
         out.println("1) " + (unlisted ? "Relist" : "Delist"));
         out.println("2) Back to list");
         if (ask(">").equals("1")) {
-            if (unlisted) items.relist(item.id()); else items.delist(item.id());
+            if (unlisted) items.relist(item.id());
+            else items.delist(item.id());
             out.println(unlisted ? "Relisted." : "Delisted.");
         }
     }
@@ -206,6 +241,7 @@ public class ConsoleApp {
             try {
                 choice = Integer.parseInt(ask(">"));
             } catch (NumberFormatException e) {
+                AppLogger.get().warn("validation.failed", Map.of("entity", "Menu", "field", "choice", "reason", "not_integer"));
                 out.println("Please enter a number from the list.");
                 continue;
             }
@@ -227,6 +263,7 @@ public class ConsoleApp {
             if (line == null) throw new InputClosed();
             return line.trim();
         } catch (IOException e) {
+            AppLogger.get().warn("input.failed", Map.of("error", e.getClass().getSimpleName()));
             throw new InputClosed();
         }
     }
@@ -235,7 +272,22 @@ public class ConsoleApp {
         try {
             return Integer.parseInt(raw);
         } catch (NumberFormatException e) {
+            AppLogger.get().warn("validation.failed", Map.of("entity", "Input", "field", field, "reason", "not_integer"));
             throw new BusinessRuleException(field + " must be a whole number.");
         }
+    }
+
+    // ---------- failure reporting ----------
+
+    private void reportFailure(RuntimeException error) {
+        AppLogger.get().warn("operation.rejected", Map.of("error", error.getClass().getSimpleName()));
+        String message = error instanceof BusinessRuleException ? error.getMessage()
+                : "Could not complete the operation. Please try again.";
+        out.println("Error: " + message);
+    }
+
+    private void unexpectedFailure(RuntimeException error) {
+        AppLogger.get().error("app.unexpected", Map.of("error", error.getClass().getSimpleName()));
+        out.println("Error: Something went wrong. Please try again.");
     }
 }

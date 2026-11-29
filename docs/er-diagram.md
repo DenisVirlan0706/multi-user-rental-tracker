@@ -12,7 +12,7 @@ erDiagram
     users {
         INTEGER id PK "AUTOINCREMENT"
         TEXT username UK "NOT NULL"
-        TEXT password "NULL, unused in project 1"
+        TEXT password_hash "NULL for legacy accounts, bcrypt hash otherwise"
         TEXT created_at "NOT NULL, DEFAULT now (local time)"
     }
 
@@ -53,3 +53,8 @@ erDiagram
 - `ix_listed_items_owner`: an index on `listed_items(owner_id)` for the inventory lookup.
 - Timestamps are stored as `TEXT` in the form `YYYY-MM-DD HH:MM:SS`, which sorts chronologically.
 - Nothing is deleted: items are soft-removed through `status = 'unlisted'` and rentals are closed, not removed.
+- `password_hash` stays nullable while the old menu still creates accounts without passwords.
+  Auth registration must use `insert(username, passwordHash)`. A missing hash cannot be used to log in.
+- On startup, `Database` checks `PRAGMA table_info(users)` and adds `password_hash TEXT` if needed.
+  Existing accounts, IDs, items and rentals are preserved. Older files may retain an unused
+  `password` column; authentication reads only `password_hash`.

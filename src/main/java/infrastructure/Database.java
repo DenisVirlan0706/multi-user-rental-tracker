@@ -7,11 +7,13 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /** Owns the single SQLite connection of the app: opens the file, enables foreign keys, creates the tables. */
@@ -26,14 +28,16 @@ public class Database implements AutoCloseable {
     private final Connection connection;
 
     public Database(String path) {
-        connection = guard("Cannot open database '" + path + "'",
+        connection = guard("open", "Cannot open database '" + path + "'",
                 () -> DriverManager.getConnection("jdbc:sqlite:" + path));
         try {
-            guard("Cannot initialise database '" + path + "'", () -> {
+            guard("initialise", "Cannot initialise database '" + path + "'", () -> {
                 execute("PRAGMA foreign_keys = ON");
                 for (String statement : schemaStatements()) execute(statement);
+                migrateUsers();
                 return null;
             });
+            AppLogger.get().info("db.opened", Map.of());
         } catch (DatabaseConnectionException e) {
             close();
             throw e;
@@ -46,8 +50,11 @@ public class Database implements AutoCloseable {
 
     @Override
     public void close() {
-        guard("Cannot close database", () -> {
-            connection.close();
+        guard("close", "Cannot close database", () -> {
+            if (!connection.isClosed()) {
+                connection.close();
+                AppLogger.get().info("db.closed", Map.of());
+            }
             return null;
         });
     }
@@ -56,6 +63,17 @@ public class Database implements AutoCloseable {
         try (Statement statement = connection.createStatement()) {
             statement.execute(sql);
         }
+    }
+
+    private void migrateUsers() throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet columns = statement.executeQuery("PRAGMA table_info(users)")) {
+            while (columns.next()) {
+                if ("password_hash".equalsIgnoreCase(columns.getString("name"))) return;
+            }
+        }
+        // Legacy accounts remain usable by the old menu until register/login is merged.
+        execute("ALTER TABLE users ADD COLUMN password_hash TEXT");
     }
 
     private static List<String> schemaStatements() throws IOException {
@@ -70,10 +88,11 @@ public class Database implements AutoCloseable {
         }
     }
 
-    private static <T> T guard(String message, Step<T> step) {
+    private static <T> T guard(String operation, String message, Step<T> step) {
         try {
             return step.run();
         } catch (SQLException | IOException e) {
+            AppLogger.get().error("db.connection", Map.of("op", operation, "error", e.getClass().getSimpleName()));
             throw new DatabaseConnectionException(message + ": " + e.getMessage(), e);
         }
     }

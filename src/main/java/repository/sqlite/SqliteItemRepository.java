@@ -23,7 +23,7 @@ public class SqliteItemRepository implements ItemRepository {
     /** New items start as 'available' through the column default. */
     @Override
     public Item insert(long ownerId, String name, String description, int costPerDay) {
-        long id = jdbc.insert("Insert item '" + name + "'",
+        long id = jdbc.insert("item.insert",
                 "INSERT INTO listed_items (owner_id, item_name, description, cost_per_day) VALUES (?, ?, ?, ?)",
                 ps -> {
                     ps.setLong(1, ownerId);
@@ -36,19 +36,19 @@ public class SqliteItemRepository implements ItemRepository {
 
     @Override
     public Item findById(long id) {
-        return jdbc.first("Find item " + id, SELECT + " WHERE item_id = ?", ps -> ps.setLong(1, id), this::map)
+        return jdbc.first("item.find", SELECT + " WHERE item_id = ?", ps -> ps.setLong(1, id), this::map)
                 .orElseThrow(() -> new NotFoundException("Item " + id + " not found"));
     }
 
     @Override
     public List<Item> findByOwner(long ownerId) {
-        return jdbc.list("Find items of owner " + ownerId, SELECT + " WHERE owner_id = ? ORDER BY item_id",
+        return jdbc.list("item.find_by_owner", SELECT + " WHERE owner_id = ? ORDER BY item_id",
                 ps -> ps.setLong(1, ownerId), this::map);
     }
 
     @Override
     public List<Item> findByOwnerAndStatus(long ownerId, ItemStatus status) {
-        return jdbc.list("Find " + status.dbValue() + " items of owner " + ownerId,
+        return jdbc.list("item.find_by_status",
                 SELECT + " WHERE owner_id = ? AND status = ? ORDER BY item_id",
                 ps -> {
                     ps.setLong(1, ownerId);
@@ -71,7 +71,7 @@ public class SqliteItemRepository implements ItemRepository {
 
     /** Raw write behind updateStatus; package-private so tests can prove the CHECK rejects unknown values. */
     void writeStatus(long itemId, String status) {
-        int changed = jdbc.update("Set status of item " + itemId + " to '" + status + "'",
+        int changed = jdbc.update("item.update_status",
                 "UPDATE listed_items SET status = ? WHERE item_id = ?",
                 ps -> {
                     ps.setString(1, status);

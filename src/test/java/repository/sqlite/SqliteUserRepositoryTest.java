@@ -32,12 +32,57 @@ class SqliteUserRepositoryTest extends RepositoryTestBase {
 
         Map<String, Object> row = row("SELECT * FROM users WHERE id = ?", user.id());
         assertEquals("liisa", row.get("username"));
-        assertNull(row.get("password"));
+        assertNull(row.get("password_hash"));
         assertNotNull(LocalDateTime.parse((String) row.get("created_at"), Rows.TIMESTAMP));
         assertEquals(1, count("users"));
     }
 
     // ---------- find ----------
+
+    @Test
+    void insertWithHashStoresCredentialAndReturnsGeneratedUser() throws SQLException {
+        String hash = new infrastructure.PasswordHasher().hash("Repository-demo-123");
+
+        User user = users.insert("meelis", hash);
+
+        assertTrue(user.id() > 0);
+        Map<String, Object> stored = row("SELECT * FROM users WHERE id = ?", user.id());
+        assertEquals("meelis", stored.get("username"));
+        assertEquals(hash, stored.get("password_hash"));
+        assertEquals(Optional.of(hash), users.findPasswordHash("meelis"));
+        assertNotNull(user.createdAt());
+        assertEquals(1, count("users"));
+    }
+
+    @Test
+    void missingOrLegacyCredentialIsEmpty() {
+        users.insert("liisa");
+
+        assertEquals(Optional.empty(), users.findPasswordHash("nobody"));
+        assertEquals(Optional.empty(), users.findPasswordHash("liisa"));
+        assertEquals(Optional.empty(), users.findPasswordHash(null));
+    }
+
+    @Test
+    void credentialQueriesTreatSqlMetacharactersAsData() throws SQLException {
+        String username = "o'brien; DROP TABLE users; --";
+        String hash = "hash' with ? and ;";
+        users.insert(username, hash);
+
+        assertEquals(Optional.of(hash), users.findPasswordHash(username));
+        assertEquals(Optional.empty(), users.findPasswordHash("' OR 1=1 --"));
+        assertEquals(1, count("users"));
+    }
+
+    @Test
+    void credentialInsertStillEnforcesUniqueAndRequiredUsernames() throws SQLException {
+        users.insert("liisa", "first-hash");
+
+        assertThrows(UniqueViolationException.class, () -> users.insert("liisa", "second-hash"));
+        assertThrows(NotNullViolationException.class, () -> users.insert(null, "hash"));
+        assertEquals("first-hash", row("SELECT password_hash FROM users").get("password_hash"));
+        assertEquals(1, count("users"));
+    }
 
     @Test
     void findByIdReturnsTheStoredRow() throws SQLException {

@@ -47,6 +47,7 @@ class MainTest {
 
         assertEquals(1, code);
         assertTrue(text(err).startsWith("Error: Cannot"));
+        assertFalse(text(err).contains(dir.toString()));
         assertEquals("", text(out));
     }
 

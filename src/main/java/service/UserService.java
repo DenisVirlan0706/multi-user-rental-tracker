@@ -3,6 +3,8 @@ package service;
 import domain.User;
 import repository.UserRepository;
 import exception.BusinessRuleException;
+import infrastructure.AppLogger;
+import java.util.Map;
 import java.util.Optional;
 
 public class UserService {
@@ -15,9 +17,12 @@ public class UserService {
 
     public User createOwner(String username) {
         if (username == null || username.isBlank()) {
+            AppLogger.get().warn("validation.failed", Map.of("entity", "User", "field", "username", "reason", "blank"));
             throw new BusinessRuleException("Username cannot be empty.");
         }
-        return users.insert(username.trim());
+        User user = users.insert(username.trim());
+        AppLogger.get().info("user.created", Map.of("user_id", user.id()));
+        return user;
     }
     public String usernameOf(long userId) {
         return users.findById(userId).username();

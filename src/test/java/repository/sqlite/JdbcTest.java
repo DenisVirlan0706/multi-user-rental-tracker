@@ -76,7 +76,7 @@ class JdbcTest {
         assertThrows(DatabaseConnectionException.class,
                 () -> jdbc.list("list", "SELECT 1", ps -> {}, rs -> rs.getInt(1)));
         assertThrows(DatabaseConnectionException.class,
-                () -> jdbc.update("update", "UPDATE users SET password = NULL", ps -> {}));
+                () -> jdbc.update("update", "UPDATE users SET password_hash = NULL", ps -> {}));
     }
 
     private long insertUser(String username) {
