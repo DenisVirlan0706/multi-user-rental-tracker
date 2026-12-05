@@ -12,6 +12,7 @@ public class AuthService {
     private final UserRepository users;
     private final PasswordHasher hasher;
     private final Session session;
+    private final UserValidator validator = new UserValidator();
 
     public AuthService(UserRepository users, PasswordHasher hasher, Session session) {
         this.users = users;
@@ -20,12 +21,7 @@ public class AuthService {
     }
 
     public User register(String username, String password) {
-        if (username == null || username.isBlank()) {
-            throw new BusinessRuleException("Username cannot be empty.");
-        }
-        if (password == null || password.isBlank()) {
-            throw new BusinessRuleException("Password cannot be empty.");
-        }
+        validator.validate(username, password);
         String cleanName = username.trim();
         if (users.findByUsername(cleanName).isPresent()) {
             throw new BusinessRuleException("Username already taken.");

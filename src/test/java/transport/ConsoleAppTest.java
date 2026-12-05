@@ -364,7 +364,7 @@ class ConsoleAppTest extends ServiceTestBase {
     void registerCreatesAccountAndLogsIn() {
         AuthService auth = memoryAuth();
 
-        String output = run(auth, "2", "alice", "secret", "5");
+        String output = run(auth, "2", "alice", "secret123", "5");
 
         assertTrue(output.contains("Account created."));
         assertTrue(output.contains("=== Rental tracker ==="));
@@ -376,9 +376,9 @@ class ConsoleAppTest extends ServiceTestBase {
     @Test
     void loginWithCorrectPasswordOpensTheMenu() {
         AuthService auth = memoryAuth();
-        auth.register("alice", "secret");
+        auth.register("alice", "secret123");
 
-        String output = run(auth, "1", "alice", "secret", "5");
+        String output = run(auth, "1", "alice", "secret123", "5");
 
         assertTrue(output.contains("=== Rental tracker ==="));
         assertEquals("alice", session.getCurrentUser().username());
@@ -387,7 +387,7 @@ class ConsoleAppTest extends ServiceTestBase {
     @Test
     void loginWithWrongPasswordShowsErrorAndAsksAgain() {
         AuthService auth = memoryAuth();
-        auth.register("alice", "secret");
+        auth.register("alice", "secret123");
 
         String output = run(auth, "1", "alice", "wrong", "3");
 
@@ -399,7 +399,7 @@ class ConsoleAppTest extends ServiceTestBase {
 
     @Test
     void loginWithUnknownUsernameShowsTheSameError() {
-        String output = run(memoryAuth(), "1", "nobody", "secret", "3");
+        String output = run(memoryAuth(), "1", "nobody", "secret123", "3");
 
         assertTrue(output.contains("Error: Invalid username or password."));
         assertFalse(session.isLoggedIn());
@@ -408,9 +408,9 @@ class ConsoleAppTest extends ServiceTestBase {
     @Test
     void registerRejectsTakenUsername() {
         AuthService auth = memoryAuth();
-        auth.register("alice", "secret");
+        auth.register("alice", "secret123");
 
-        String output = run(auth, "2", "alice", "other", "3");
+        String output = run(auth, "2", "alice", "otherpass1", "3");
 
         assertTrue(output.contains("Error: Username already taken."));
         assertFalse(session.isLoggedIn());
@@ -426,6 +426,18 @@ class ConsoleAppTest extends ServiceTestBase {
     }
 
     @Test
+    void logoutReturnsToSignInScreen() {
+        AuthService auth = memoryAuth();
+        auth.register("alice", "secret123");
+        auth.login("alice", "secret123");
+
+        String output = run(auth, "6", "3");
+
+        assertTrue(output.contains("Logged out."));
+        assertTrue(output.contains("=== Sign in ==="));
+        assertFalse(session.isLoggedIn());
+    }
+    @Test
     void unknownChoiceOnSignInScreenAsksAgain() {
         String output = run(memoryAuth(), "9", "3");
 
@@ -440,28 +452,14 @@ class ConsoleAppTest extends ServiceTestBase {
         assertTrue(output.contains("Goodbye!"));
         assertFalse(session.isLoggedIn());
     }
-
-    @Test
-    void logoutReturnsToSignInScreen() {
-        AuthService auth = memoryAuth();
-        auth.register("alice", "secret");
-        auth.login("alice", "secret");
-
-        String output = run(auth, "6", "3");
-
-        assertTrue(output.contains("Logged out."));
-        assertTrue(output.contains("=== Sign in ==="));
-        assertFalse(session.isLoggedIn());
-    }
-
     @Test
     void anotherUserCanLogInAfterLogout() {
         AuthService auth = memoryAuth();
-        auth.register("alice", "secret");
-        auth.register("bob", "hunter2");
-        auth.login("alice", "secret");
+        auth.register("alice", "secret123");
+        auth.register("bob", "hunter2pass");
+        auth.login("alice", "secret123");
 
-        run(auth, "6", "1", "bob", "hunter2", "5");
+        run(auth, "6", "1", "bob", "hunter2pass", "5");
 
         assertEquals("bob", session.getCurrentUser().username());
     }

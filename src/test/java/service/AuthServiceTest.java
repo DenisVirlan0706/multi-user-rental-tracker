@@ -124,4 +124,15 @@ class AuthServiceTest {
         // then
         assertFalse(session.isLoggedIn());
     }
+    @Test
+    void registerRejectsShortPassword() {
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> authService.register("alice", "short"));
+        assertEquals("Password must be at least 8 characters.", e.getMessage());
+    }
+
+    @Test
+    void registerRejectsInvalidUsernameCharacters() {
+        assertThrows(BusinessRuleException.class, () -> authService.register("bad name", "secret123"));
+    }
 }

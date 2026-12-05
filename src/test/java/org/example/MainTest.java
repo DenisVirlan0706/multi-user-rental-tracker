@@ -26,7 +26,7 @@ class MainTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
 
-        int code = Main.run(path, input("2", "denis", "secret", "5"), print(out), print(err));
+        int code = Main.run(path, input("2", "denis", "secret123", "5"), print(out), print(err));
 
         assertEquals(0, code);
         assertTrue(text(out).contains("Goodbye!"));
