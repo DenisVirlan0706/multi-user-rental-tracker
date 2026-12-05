@@ -30,14 +30,14 @@ public class AuthService {
     }
 
     public void login(String username, String password) {
-<span class="pc bpc" id="L33" title="2 of 4 branches missed.">        if (username == null || password == null) {</span>
-<span class="nc" id="L34">            throw new BusinessRuleException(INVALID_CREDENTIALS);</span>
+<span class="fc bfc" id="L33" title="All 4 branches covered.">        if (username == null || password == null) {</span>
+<span class="fc" id="L34">            throw new BusinessRuleException(INVALID_CREDENTIALS);</span>
         }
 <span class="fc" id="L36">        String cleanName = username.trim();</span>
 <span class="fc" id="L37">        User user = users.findByUsername(cleanName)</span>
 <span class="fc" id="L38">                .orElseThrow(() -&gt; new BusinessRuleException(INVALID_CREDENTIALS));</span>
 <span class="fc" id="L39">        String storedHash = users.findPasswordHash(cleanName)</span>
-<span class="pc" id="L40">                .orElseThrow(() -&gt; new BusinessRuleException(INVALID_CREDENTIALS));</span>
+<span class="fc" id="L40">                .orElseThrow(() -&gt; new BusinessRuleException(INVALID_CREDENTIALS));</span>
 <span class="fc bfc" id="L41" title="All 2 branches covered.">        if (!hasher.verify(password, storedHash)) {</span>
 <span class="fc" id="L42">            throw new BusinessRuleException(INVALID_CREDENTIALS);</span>
         }
