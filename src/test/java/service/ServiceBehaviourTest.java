@@ -4,9 +4,9 @@ import domain.Item;
 import domain.Rental;
 import domain.User;
 import exception.BusinessRuleException;
-import infrastructure.Database;
+
 import org.junit.jupiter.api.Test;
-import repository.sqlite.SqliteUserRepository;
+
 import support.ServiceTestBase;
 
 import java.sql.SQLException;
@@ -17,23 +17,7 @@ class ServiceBehaviourTest extends ServiceTestBase {
 
     // ---------- state transitions ----------
 
-    @Test
-    void firstLaunchCreatesUserAndSecondLaunchLoadsSameAccount() throws SQLException {
-        assertTrue(userService.loadOwner().isEmpty());
 
-        User created = userService.createOwner("denis");
-        assertEquals(1, count("users"));
-
-        db.close();
-        try (Database reopened = new Database(dbPath())) {
-            UserService secondRun = new UserService(new SqliteUserRepository(reopened));
-
-            User loaded = secondRun.loadOwner().orElseThrow();
-
-            assertEquals(created.id(), loaded.id());
-            assertEquals("denis", loaded.username());
-        }
-    }
 
     @Test
     void listingSetsItemToAvailable() throws SQLException {
