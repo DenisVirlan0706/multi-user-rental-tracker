@@ -135,4 +135,29 @@ class AuthServiceTest {
     void registerRejectsInvalidUsernameCharacters() {
         assertThrows(BusinessRuleException.class, () -> authService.register("bad name", "secret123"));
     }
+
+    @Test
+    void loginWithNullUsernameOrPasswordIsRejectedAsInvalidCredentials() {
+        authService.register("alice", "secret123");
+
+        BusinessRuleException noName = assertThrows(BusinessRuleException.class,
+                () -> authService.login(null, "secret123"));
+        BusinessRuleException noPassword = assertThrows(BusinessRuleException.class,
+                () -> authService.login("alice", null));
+
+        assertEquals("Invalid username or password.", noName.getMessage());
+        assertEquals("Invalid username or password.", noPassword.getMessage());
+        assertFalse(session.isLoggedIn());
+    }
+
+    @Test
+    void accountWithoutPasswordCannotLogIn() {
+        userRepository.insert("legacy"); // old account created before passwords existed: no hash stored
+
+        BusinessRuleException e = assertThrows(BusinessRuleException.class,
+                () -> authService.login("legacy", "anything123"));
+
+        assertEquals("Invalid username or password.", e.getMessage());
+        assertFalse(session.isLoggedIn());
+    }
 }
