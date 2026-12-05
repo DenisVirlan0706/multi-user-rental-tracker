@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ru"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SqliteItemRepository.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Multi-user_rental_tracker</a> &gt; <a href="index.source.html" class="el_package">repository.sqlite</a> &gt; <span class="el_source">SqliteItemRepository.java</span></div><h1>SqliteItemRepository.java</h1><pre class="source lang-java linenums">package repository.sqlite;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SqliteItemRepository.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Multi-user_rental_tracker</a> &gt; <a href="index.source.html" class="el_package">repository.sqlite</a> &gt; <span class="el_source">SqliteItemRepository.java</span></div><h1>SqliteItemRepository.java</h1><pre class="source lang-java linenums">package repository.sqlite;
 
 import domain.Item;
 import domain.ItemStatus;
@@ -55,32 +55,40 @@ public class SqliteItemRepository implements ItemRepository {
 <span class="fc" id="L55">                    ps.setString(2, status.dbValue());</span>
 <span class="fc" id="L56">                }, this::map);</span>
     }
-
+    @Override
+    public List&lt;Item&gt; findByStatusNotOwnedBy(ItemStatus status, long ownerId) {
+<span class="fc" id="L60">        return jdbc.list(&quot;Find &quot; + status.dbValue() + &quot; items not owned by &quot; + ownerId,</span>
+                SELECT + &quot; WHERE status = ? AND owner_id &lt;&gt; ? ORDER BY item_id&quot;,
+                ps -&gt; {
+<span class="fc" id="L63">                    ps.setString(1, status.dbValue());</span>
+<span class="fc" id="L64">                    ps.setLong(2, ownerId);</span>
+<span class="fc" id="L65">                }, this::map);</span>
+    }
     @Override
     public void updateStatus(long itemId, ItemStatus status) {
-<span class="fc" id="L61">        writeStatus(itemId, status.dbValue());</span>
-<span class="fc" id="L62">    }</span>
+<span class="fc" id="L69">        writeStatus(itemId, status.dbValue());</span>
+<span class="fc" id="L70">    }</span>
 
     /** Raw write behind updateStatus; package-private so tests can prove the CHECK rejects unknown values. */
     void writeStatus(long itemId, String status) {
-<span class="fc" id="L66">        int changed = jdbc.update(&quot;item.update_status&quot;,</span>
+<span class="fc" id="L74">        int changed = jdbc.update(&quot;item.update_status&quot;,</span>
                 &quot;UPDATE listed_items SET status = ? WHERE item_id = ?&quot;,
                 ps -&gt; {
-<span class="fc" id="L69">                    ps.setString(1, status);</span>
-<span class="fc" id="L70">                    ps.setLong(2, itemId);</span>
-<span class="fc" id="L71">                });</span>
-<span class="fc bfc" id="L72" title="All 2 branches covered.">        if (changed == 0) throw new NotFoundException(&quot;Item &quot; + itemId + &quot; not found&quot;);</span>
-<span class="fc" id="L73">    }</span>
+<span class="fc" id="L77">                    ps.setString(1, status);</span>
+<span class="fc" id="L78">                    ps.setLong(2, itemId);</span>
+<span class="fc" id="L79">                });</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        if (changed == 0) throw new NotFoundException(&quot;Item &quot; + itemId + &quot; not found&quot;);</span>
+<span class="fc" id="L81">    }</span>
 
     private Item map(ResultSet rs) throws SQLException {
-<span class="fc" id="L76">        return new Item(</span>
-<span class="fc" id="L77">                Rows.longValue(rs, &quot;item_id&quot;),</span>
-<span class="fc" id="L78">                Rows.longValue(rs, &quot;owner_id&quot;),</span>
-<span class="fc" id="L79">                Rows.text(rs, &quot;item_name&quot;),</span>
-<span class="fc" id="L80">                Rows.text(rs, &quot;description&quot;),</span>
-<span class="fc" id="L81">                Rows.intValue(rs, &quot;cost_per_day&quot;),</span>
-<span class="fc" id="L82">                Rows.status(rs, &quot;status&quot;, ItemStatus::fromDb),</span>
-<span class="fc" id="L83">                Rows.time(rs, &quot;created_at&quot;));</span>
+<span class="fc" id="L84">        return new Item(</span>
+<span class="fc" id="L85">                Rows.longValue(rs, &quot;item_id&quot;),</span>
+<span class="fc" id="L86">                Rows.longValue(rs, &quot;owner_id&quot;),</span>
+<span class="fc" id="L87">                Rows.text(rs, &quot;item_name&quot;),</span>
+<span class="fc" id="L88">                Rows.text(rs, &quot;description&quot;),</span>
+<span class="fc" id="L89">                Rows.intValue(rs, &quot;cost_per_day&quot;),</span>
+<span class="fc" id="L90">                Rows.status(rs, &quot;status&quot;, ItemStatus::fromDb),</span>
+<span class="fc" id="L91">                Rows.time(rs, &quot;created_at&quot;));</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

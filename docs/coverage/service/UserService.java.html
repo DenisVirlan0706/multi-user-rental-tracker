@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ru"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UserService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Multi-user_rental_tracker</a> &gt; <a href="index.source.html" class="el_package">service</a> &gt; <span class="el_source">UserService.java</span></div><h1>UserService.java</h1><pre class="source lang-java linenums">package service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UserService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Multi-user_rental_tracker</a> &gt; <a href="index.source.html" class="el_package">service</a> &gt; <span class="el_source">UserService.java</span></div><h1>UserService.java</h1><pre class="source lang-java linenums">package service;
 
 import domain.User;
 import repository.UserRepository;
@@ -13,16 +13,11 @@ public class UserService {
 <span class="fc" id="L13">    public UserService(UserRepository users) { this.users = users; }</span>
 
     /** Second and later launches: the existing account is loaded, never re-created. */
-<span class="fc" id="L16">    public Optional&lt;User&gt; loadOwner() { return users.findFirst(); }</span>
+<span class="nc" id="L16">    public Optional&lt;User&gt; loadOwner() { return users.findFirst(); }</span>
 
-    public User createOwner(String username) {
-<span class="fc bfc" id="L19" title="All 4 branches covered.">        if (username == null || username.isBlank()) {</span>
-<span class="fc" id="L20">            AppLogger.get().warn(&quot;validation.failed&quot;, Map.of(&quot;entity&quot;, &quot;User&quot;, &quot;field&quot;, &quot;username&quot;, &quot;reason&quot;, &quot;blank&quot;));</span>
-<span class="fc" id="L21">            throw new BusinessRuleException(&quot;Username cannot be empty.&quot;);</span>
-        }
-<span class="fc" id="L23">        User user = users.insert(username.trim());</span>
-<span class="fc" id="L24">        AppLogger.get().info(&quot;user.created&quot;, Map.of(&quot;user_id&quot;, user.id()));</span>
-<span class="fc" id="L25">        return user;</span>
+
+    public String usernameOf(long userId) {
+<span class="fc" id="L20">        return users.findById(userId).username();</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

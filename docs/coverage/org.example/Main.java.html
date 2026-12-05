@@ -1,14 +1,16 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ru"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Main.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Multi-user_rental_tracker</a> &gt; <a href="index.source.html" class="el_package">org.example</a> &gt; <span class="el_source">Main.java</span></div><h1>Main.java</h1><pre class="source lang-java linenums">package org.example;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Main.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Multi-user_rental_tracker</a> &gt; <a href="index.source.html" class="el_package">org.example</a> &gt; <span class="el_source">Main.java</span></div><h1>Main.java</h1><pre class="source lang-java linenums">package org.example;
 
 import exception.DatabaseConnectionException;
 import infrastructure.Database;
+
+import infrastructure.PasswordHasher;
+
 import infrastructure.AppLogger;
+
 import repository.sqlite.SqliteItemRepository;
 import repository.sqlite.SqliteRentalRepository;
 import repository.sqlite.SqliteUserRepository;
-import service.ItemService;
-import service.RentalService;
-import service.UserService;
+import service.*;
 import transport.ConsoleApp;
 
 import java.io.InputStream;
@@ -21,39 +23,44 @@ public final class Main {
     static final String DEFAULT_DB_PATH = &quot;app.db&quot;;
 
     /** Replaced in tests so that the test JVM is not shut down. */
-<span class="fc" id="L24">    static IntConsumer exitHandler = System::exit;</span>
+<span class="fc" id="L26">    static IntConsumer exitHandler = System::exit;</span>
 
     private Main() {}
 
     public static void main(String[] args) {
-<span class="fc" id="L29">        exitHandler.accept(run(pathFrom(args), System.in, System.out, System.err));</span>
-<span class="fc" id="L30">    }</span>
+<span class="fc" id="L31">        exitHandler.accept(run(pathFrom(args), System.in, System.out, System.err));</span>
+<span class="fc" id="L32">    }</span>
 
     static String pathFrom(String[] args) {
-<span class="fc bfc" id="L33" title="All 2 branches covered.">        return args.length &gt; 0 ? args[0] : DEFAULT_DB_PATH;</span>
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        return args.length &gt; 0 ? args[0] : DEFAULT_DB_PATH;</span>
     }
 
     /** Wires the layers together and runs the console app. Returns the process exit code. */
     static int run(String path, InputStream in, PrintStream out, PrintStream err) {
-<span class="fc" id="L38">        try (Database db = new Database(path)) {</span>
-<span class="fc" id="L39">            SqliteUserRepository users = new SqliteUserRepository(db);</span>
-<span class="fc" id="L40">            SqliteItemRepository items = new SqliteItemRepository(db);</span>
-<span class="fc" id="L41">            SqliteRentalRepository rentals = new SqliteRentalRepository(db);</span>
+<span class="fc" id="L40">        try (Database db = new Database(path)) {</span>
+<span class="fc" id="L41">            SqliteUserRepository users = new SqliteUserRepository(db);</span>
+<span class="fc" id="L42">            SqliteItemRepository items = new SqliteItemRepository(db);</span>
+<span class="fc" id="L43">            SqliteRentalRepository rentals = new SqliteRentalRepository(db);</span>
 
-<span class="fc" id="L43">            UserService userService = new UserService(users);</span>
-<span class="fc" id="L44">            ItemService itemService = new ItemService(items, rentals);</span>
-<span class="fc" id="L45">            RentalService rentalService = new RentalService(items, rentals, users, Clock.systemDefaultZone());</span>
+<span class="fc" id="L45">            Session session = new Session();</span>
+<span class="fc" id="L46">            OwnershipChecker ownership = new OwnershipChecker(session);</span>
 
-<span class="fc" id="L47">            new ConsoleApp(in, out, userService, itemService, rentalService).run();</span>
-<span class="fc" id="L48">            return 0;</span>
-<span class="fc" id="L49">        } catch (DatabaseConnectionException e) {</span>
-<span class="fc" id="L50">            AppLogger.get().error(&quot;app.startup_failed&quot;, Map.of(&quot;error&quot;, e.getClass().getSimpleName()));</span>
-<span class="fc" id="L51">            err.println(&quot;Error: Cannot open or initialise the database. Check its path and permissions.&quot;);</span>
-<span class="fc" id="L52">            return 1;</span>
-<span class="nc" id="L53">        } catch (RuntimeException e) {</span>
-<span class="nc" id="L54">            AppLogger.get().error(&quot;app.unexpected&quot;, Map.of(&quot;error&quot;, e.getClass().getSimpleName()));</span>
-<span class="nc" id="L55">            err.println(&quot;Error: The application could not continue.&quot;);</span>
-<span class="nc" id="L56">            return 1;</span>
+<span class="fc" id="L48">            UserService userService = new UserService(users);</span>
+<span class="fc" id="L49">            ItemService itemService = new ItemService(items, rentals, session, new ItemValidator(), ownership);</span>
+<span class="fc" id="L50">            RentalService rentalService = new RentalService(items, rentals, users,</span>
+<span class="fc" id="L51">                    Clock.systemDefaultZone(), session, ownership);</span>
+
+<span class="fc" id="L53">            AuthService authService = new AuthService(users, new PasswordHasher(), session);</span>
+<span class="fc" id="L54">            new ConsoleApp(in, out, userService, authService, itemService, rentalService, session).run();</span>
+<span class="fc" id="L55">            return 0;</span>
+<span class="fc" id="L56">        } catch (DatabaseConnectionException e) {</span>
+<span class="fc" id="L57">            AppLogger.get().error(&quot;app.startup_failed&quot;, Map.of(&quot;error&quot;, e.getClass().getSimpleName()));</span>
+<span class="fc" id="L58">            err.println(&quot;Error: Cannot open or initialise the database. Check its path and permissions.&quot;);</span>
+<span class="fc" id="L59">            return 1;</span>
+<span class="nc" id="L60">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L61">            AppLogger.get().error(&quot;app.unexpected&quot;, Map.of(&quot;error&quot;, e.getClass().getSimpleName()));</span>
+<span class="nc" id="L62">            err.println(&quot;Error: The application could not continue.&quot;);</span>
+<span class="nc" id="L63">            return 1;</span>
         }
     }
 }

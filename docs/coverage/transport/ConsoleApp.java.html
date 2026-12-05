@@ -1,4 +1,12 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ru"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ConsoleApp.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Multi-user_rental_tracker</a> &gt; <a href="index.source.html" class="el_package">transport</a> &gt; <span class="el_source">ConsoleApp.java</span></div><h1>ConsoleApp.java</h1><pre class="source lang-java linenums">package transport;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ConsoleApp.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Multi-user_rental_tracker</a> &gt; <a href="index.source.html" class="el_package">transport</a> &gt; <span class="el_source">ConsoleApp.java</span></div><h1>ConsoleApp.java</h1><pre class="source lang-java linenums">package transport;
+
+import domain.Item;
+import domain.ItemStatus;
+import domain.Rental; // &lt;- ajustează pachetul dacă e altul
+import domain.User;
+import exception.BusinessRuleException;
+import exception.RepositoryException;           // &lt;- ajustează pachetul dacă e altul
+import service.*;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -11,6 +19,8 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+
+import service.AuthService;
 import domain.Item;
 import domain.ItemStatus;
 import domain.Rental;
@@ -23,212 +33,262 @@ import service.RentalService;
 import service.RentalView;
 import service.UserService;
 
+
 public class ConsoleApp {
     private static final int PAGE_SIZE = 5;
-<span class="fc" id="L28">    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern(&quot;yyyy-MM-dd HH:mm&quot;);</span>
+<span class="fc" id="L39">    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern(&quot;yyyy-MM-dd HH:mm&quot;);</span>
 
-    private static final class InputClosed extends RuntimeException {}
+    private static final class InputClosed extends RuntimeException {
+    }
 
     private final BufferedReader in;
     private final PrintStream out;
     private final UserService users;
     private final ItemService items;
     private final RentalService rentals;
-    private User owner;
+    private final Session session;
+    private final AuthService auth;
 
-<span class="fc" id="L39">    public ConsoleApp(InputStream in, PrintStream out, UserService users, ItemService items, RentalService rentals) {</span>
-<span class="fc" id="L40">        this.in = new BufferedReader(new InputStreamReader(in));</span>
-<span class="fc" id="L41">        this.out = out;</span>
-<span class="fc" id="L42">        this.users = users;</span>
-<span class="fc" id="L43">        this.items = items;</span>
-<span class="fc" id="L44">        this.rentals = rentals;</span>
-<span class="fc" id="L45">    }</span>
+    public ConsoleApp(InputStream in, PrintStream out, UserService users, AuthService auth, ItemService items,
+<span class="fc" id="L53">                      RentalService rentals, Session session) {</span>
+<span class="fc" id="L54">        this.in = new BufferedReader(new InputStreamReader(in));</span>
+<span class="fc" id="L55">        this.out = out;</span>
+<span class="fc" id="L56">        this.users = users;</span>
+<span class="fc" id="L57">        this.items = items;</span>
+<span class="fc" id="L58">        this.rentals = rentals;</span>
+<span class="fc" id="L59">        this.session = session;</span>
+<span class="fc" id="L60">        this.auth = auth;</span>
+<span class="fc" id="L61">    }</span>
 
-    /** Runs until the user exits (or input ends). The caller closes the database afterwards. */
+    /**
+     * Runs until the user exits (or input ends). The caller closes the database afterwards.
+     */
     public void run() {
         try {
-<span class="fc" id="L50">            owner = users.loadOwner().orElseGet(this::registerOwner);</span>
-<span class="fc" id="L51">            menuLoop();</span>
-<span class="fc" id="L52">        } catch (InputClosed e) {</span>
+            while (true) {
+<span class="fc bfc" id="L69" title="All 4 branches covered.">                if (!session.isLoggedIn() &amp;&amp; !authScreen()) return; // Exit chosen on the sign-in screen</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">                if (menuLoop()) return;                             // true = Exit, false = logged out</span>
+            }
+<span class="fc" id="L72">        } catch (InputClosed e) {</span>
             // input ended: leave cleanly
-<span class="fc" id="L54">        } catch (RepositoryException | BusinessRuleException e) {</span>
-<span class="fc" id="L55">            reportFailure(e);</span>
-<span class="nc" id="L56">        } catch (RuntimeException e) {</span>
-<span class="nc" id="L57">            unexpectedFailure(e);</span>
-<span class="fc" id="L58">        }</span>
-<span class="fc" id="L59">    }</span>
+<span class="nc" id="L74">        } catch (RepositoryException | BusinessRuleException e) {</span>
+<span class="nc" id="L75">            reportFailure(e);</span>
+<span class="nc" id="L76">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L77">            unexpectedFailure(e);</span>
+<span class="pc" id="L78">        }</span>
+<span class="fc" id="L79">    }</span>
 
-    private User registerOwner() {
-<span class="fc" id="L62">        out.println(&quot;Welcome! No account found yet.&quot;);</span>
+    /**
+     * Returns true when the user is logged in, false when they chose Exit.
+     */
+    private boolean authScreen() {
         while (true) {
+<span class="fc" id="L86">            out.println();</span>
+<span class="fc" id="L87">            out.println(&quot;=== Sign in ===&quot;);</span>
+<span class="fc" id="L88">            out.println(&quot;1) Log in&quot;);</span>
+<span class="fc" id="L89">            out.println(&quot;2) Register&quot;);</span>
+<span class="fc" id="L90">            out.println(&quot;3) Exit&quot;);</span>
+<span class="fc" id="L91">            String choice = ask(&quot;&gt;&quot;);</span>
             try {
-<span class="fc" id="L65">                return users.createOwner(ask(&quot;Choose a username&quot;));</span>
-<span class="fc" id="L66">            } catch (BusinessRuleException e) {</span>
-<span class="fc" id="L67">                reportFailure(e);</span>
-<span class="fc" id="L68">            }</span>
-        }
+<span class="fc bfc" id="L93" title="All 4 branches covered.">                switch (choice) {</span>
+                    case &quot;1&quot; -&gt; {
+<span class="fc" id="L95">                        auth.login(ask(&quot;Username&quot;), ask(&quot;Password&quot;));</span>
+<span class="fc" id="L96">                        return true;</span>
+                    }
+                    case &quot;2&quot; -&gt; {
+<span class="fc" id="L99">                        String name = ask(&quot;Username&quot;);</span>
+<span class="fc" id="L100">                        String password = ask(&quot;Password&quot;);</span>
+<span class="fc" id="L101">                        User created = auth.register(name, password);</span>
+<span class="fc" id="L102">                        session.login(created);</span>
+<span class="fc" id="L103">                        out.println(&quot;Account created. You are logged in as &quot; + created.username() + &quot;.&quot;);</span>
+<span class="fc" id="L104">                        return true;</span>
+                    }
+                    case &quot;3&quot; -&gt; {
+<span class="fc" id="L107">                        out.println(&quot;Goodbye!&quot;);</span>
+<span class="fc" id="L108">                        return false;</span>
+                    }
+<span class="fc" id="L110">                    default -&gt; out.println(&quot;Please choose 1-3.&quot;);</span>
+                }
+<span class="fc" id="L112">            } catch (RepositoryException | BusinessRuleException e) {</span>
+<span class="fc" id="L113">                reportFailure(e);</span>
+<span class="fc" id="L114">            }</span>
+<span class="fc" id="L115">        }</span>
     }
 
-    private void menuLoop() {
+    /**
+     * Returns true when the user chose Exit, false when they logged out.
+     */
+    private boolean menuLoop() {
         while (true) {
-<span class="fc" id="L74">            out.println();</span>
-<span class="fc" id="L75">            out.println(&quot;=== Rental tracker ===&quot;);</span>
-<span class="fc" id="L76">            out.println(&quot;1) List an item&quot;);</span>
-<span class="fc" id="L77">            out.println(&quot;2) View my inventory&quot;);</span>
-<span class="fc" id="L78">            out.println(&quot;3) Record a rental&quot;);</span>
-<span class="fc" id="L79">            out.println(&quot;4) Confirm a return&quot;);</span>
-<span class="fc" id="L80">            out.println(&quot;5) Exit&quot;);</span>
-<span class="fc" id="L81">            String choice = ask(&quot;&gt;&quot;);</span>
+<span class="fc" id="L123">            out.println();</span>
+<span class="fc" id="L124">            out.println(&quot;=== Rental tracker ===&quot;);</span>
+<span class="fc" id="L125">            out.println(&quot;1) List an item&quot;);</span>
+<span class="fc" id="L126">            out.println(&quot;2) View my inventory&quot;);</span>
+<span class="fc" id="L127">            out.println(&quot;3) Browse and rent an item&quot;);</span>
+<span class="fc" id="L128">            out.println(&quot;4) Confirm a return&quot;);</span>
+<span class="fc" id="L129">            out.println(&quot;5) Exit&quot;);</span>
+<span class="fc" id="L130">            out.println(&quot;6) Log out&quot;);</span>
+<span class="fc" id="L131">            String choice = ask(&quot;&gt;&quot;);</span>
             try {
-<span class="fc bfc" id="L83" title="All 6 branches covered.">                switch (choice) {</span>
-<span class="fc" id="L84">                    case &quot;1&quot; -&gt; listItem();</span>
-<span class="fc" id="L85">                    case &quot;2&quot; -&gt; pagedList(&quot;My inventory&quot;, () -&gt; items.inventory(owner.id()),</span>
-<span class="fc" id="L86">                            i -&gt; String.format(&quot;%-12s %s&quot;, i.name(), i.status().dbValue()), this::inventoryDetail);</span>
-<span class="fc" id="L87">                    case &quot;3&quot; -&gt; pagedList(&quot;Available items&quot;, () -&gt; items.availableItems(owner.id()),</span>
-<span class="fc" id="L88">                            i -&gt; String.format(&quot;%-12s %d/day&quot;, i.name(), i.costPerDay()), this::rentDetail);</span>
-<span class="fc" id="L89">                    case &quot;4&quot; -&gt; pagedList(&quot;Items out&quot;, () -&gt; rentals.activeRentals(owner.id()),</span>
-<span class="fc" id="L90">                            v -&gt; String.format(&quot;%-12s %s&quot;, v.itemName(), v.renterUsername()), this::returnDetail);</span>
-<span class="fc" id="L91">                    case &quot;5&quot; -&gt; { out.println(&quot;Goodbye!&quot;); return; }</span>
-<span class="fc" id="L92">                    default -&gt; out.println(&quot;Please choose 1-5.&quot;);</span>
+<span class="fc bfc" id="L133" title="All 7 branches covered.">                switch (choice) {</span>
+<span class="fc" id="L134">                    case &quot;1&quot; -&gt; listItem();</span>
+<span class="fc" id="L135">                    case &quot;2&quot; -&gt; pagedList(&quot;My inventory&quot;, items::inventory,</span>
+<span class="fc" id="L136">                            i -&gt; String.format(&quot;%-12s %s&quot;, i.name(), i.status().dbValue()), this::inventoryDetail);</span>
+<span class="fc" id="L137">                    case &quot;3&quot; -&gt; pagedList(&quot;Items to rent&quot;, items::browseAvailable,</span>
+<span class="fc" id="L138">                            i -&gt; String.format(&quot;%-12s %d/day&quot;, i.name(), i.costPerDay()), this::rentDetail);</span>
+<span class="fc" id="L139">                    case &quot;4&quot; -&gt; pagedList(&quot;Items out&quot;, rentals::activeRentals,</span>
+<span class="fc" id="L140">                            v -&gt; String.format(&quot;%-12s %s&quot;, v.itemName(), v.renterUsername()), this::returnDetail);</span>
+                    case &quot;5&quot; -&gt; {
+<span class="fc" id="L142">                        out.println(&quot;Goodbye!&quot;);</span>
+<span class="fc" id="L143">                        return true;</span>
+                    }
+                    case &quot;6&quot; -&gt; {
+<span class="fc" id="L146">                        auth.logout();</span>
+<span class="fc" id="L147">                        out.println(&quot;Logged out.&quot;);</span>
+<span class="fc" id="L148">                        return false;</span>
+                    }
+<span class="fc" id="L150">                    default -&gt; out.println(&quot;Please choose 1-6.&quot;);</span>
                 }
-<span class="nc" id="L94">            } catch (InputClosed e) {</span>
-<span class="nc" id="L95">                throw e;</span>
-<span class="fc" id="L96">            } catch (RepositoryException | BusinessRuleException e) {</span>
-<span class="fc" id="L97">                reportFailure(e);</span>
-<span class="fc" id="L98">            } catch (RuntimeException e) {</span>
-<span class="fc" id="L99">                unexpectedFailure(e);</span>
-<span class="fc" id="L100">            }</span>
-<span class="fc" id="L101">        }</span>
+<span class="nc" id="L152">            } catch (InputClosed e) {</span>
+<span class="nc" id="L153">                throw e;</span>
+<span class="fc" id="L154">            } catch (RepositoryException | BusinessRuleException e) {</span>
+<span class="fc" id="L155">                reportFailure(e);</span>
+<span class="fc" id="L156">            } catch (RuntimeException e) {</span>
+<span class="fc" id="L157">                unexpectedFailure(e);</span>
+<span class="fc" id="L158">            }</span>
+<span class="fc" id="L159">        }</span>
     }
 
     // ---------- features ----------
 
     private void listItem() {
-<span class="fc" id="L107">        String name = ask(&quot;Name&quot;);</span>
-<span class="fc" id="L108">        String description = ask(&quot;Description&quot;);</span>
-<span class="fc" id="L109">        int cost = parseInt(&quot;Cost per day&quot;, ask(&quot;Cost per day&quot;));</span>
-<span class="fc" id="L110">        Item item = items.listItem(owner.id(), name, description, cost);</span>
-<span class="fc" id="L111">        out.println(&quot;Listed '&quot; + item.name() + &quot;'.&quot;);</span>
-<span class="fc" id="L112">    }</span>
+<span class="fc" id="L165">        String name = ask(&quot;Name&quot;);</span>
+<span class="fc" id="L166">        String description = ask(&quot;Description&quot;);</span>
+<span class="fc" id="L167">        int cost = parseInt(&quot;Cost per day&quot;, ask(&quot;Cost per day&quot;));</span>
+<span class="fc" id="L168">        Item item = items.listItem(name, description, cost);</span>
+<span class="fc" id="L169">        out.println(&quot;Listed '&quot; + item.name() + &quot;'.&quot;);</span>
+<span class="fc" id="L170">    }</span>
 
     private void inventoryDetail(Item item) {
-<span class="fc" id="L115">        printItem(item);</span>
-<span class="fc bfc" id="L116" title="All 2 branches covered.">        boolean unlisted = item.status() == ItemStatus.UNLISTED;</span>
-<span class="fc bfc" id="L117" title="All 2 branches covered.">        out.println(&quot;1) &quot; + (unlisted ? &quot;Relist&quot; : &quot;Delist&quot;));</span>
-<span class="fc" id="L118">        out.println(&quot;2) Back to list&quot;);</span>
-<span class="fc bfc" id="L119" title="All 2 branches covered.">        if (ask(&quot;&gt;&quot;).equals(&quot;1&quot;)) {</span>
-<span class="fc bfc" id="L120" title="All 2 branches covered.">            if (unlisted) items.relist(item.id()); else items.delist(item.id());</span>
-<span class="fc bfc" id="L121" title="All 2 branches covered.">            out.println(unlisted ? &quot;Relisted.&quot; : &quot;Delisted.&quot;);</span>
+<span class="fc" id="L173">        printItem(item);</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">        boolean unlisted = item.status() == ItemStatus.UNLISTED;</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        out.println(&quot;1) &quot; + (unlisted ? &quot;Relist&quot; : &quot;Delist&quot;));</span>
+<span class="fc" id="L176">        out.println(&quot;2) Back to list&quot;);</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">        if (ask(&quot;&gt;&quot;).equals(&quot;1&quot;)) {</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">            if (unlisted) items.relist(item.id());</span>
+<span class="fc" id="L179">            else items.delist(item.id());</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">            out.println(unlisted ? &quot;Relisted.&quot; : &quot;Delisted.&quot;);</span>
         }
-<span class="fc" id="L123">    }</span>
+<span class="fc" id="L182">    }</span>
 
     private void rentDetail(Item item) {
-<span class="fc" id="L126">        printItem(item);</span>
-<span class="fc" id="L127">        out.println(&quot;1) Rent out&quot;);</span>
-<span class="fc" id="L128">        out.println(&quot;2) Back to list&quot;);</span>
-<span class="fc bfc" id="L129" title="All 2 branches covered.">        if (ask(&quot;&gt;&quot;).equals(&quot;1&quot;)) {</span>
-<span class="fc" id="L130">            String renter = ask(&quot;Renter name&quot;);</span>
-<span class="fc" id="L131">            int days = parseInt(&quot;Duration in days&quot;, ask(&quot;Duration in days&quot;));</span>
-<span class="fc" id="L132">            Rental rental = rentals.recordRental(item.id(), renter, days);</span>
-<span class="fc" id="L133">            out.println(&quot;Rented to &quot; + renter.trim() + &quot; until &quot; + rental.end().format(FMT) + &quot;.&quot;);</span>
+<span class="fc" id="L185">        printItem(item);</span>
+<span class="fc" id="L186">        out.println(&quot;1) Rent&quot;);</span>
+<span class="fc" id="L187">        out.println(&quot;2) Back to list&quot;);</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        if (ask(&quot;&gt;&quot;).equals(&quot;1&quot;)) {</span>
+<span class="fc" id="L189">            int days = parseInt(&quot;Duration in days&quot;, ask(&quot;Duration in days&quot;));</span>
+<span class="fc" id="L190">            Rental rental = rentals.recordRental(item.id(), days);</span>
+<span class="fc" id="L191">            out.println(&quot;Rented until &quot; + rental.end().format(FMT) + &quot;.&quot;);</span>
         }
-<span class="fc" id="L135">    }</span>
+<span class="fc" id="L193">    }</span>
 
     private void returnDetail(RentalView v) {
-<span class="fc" id="L138">        out.println(&quot;=== &quot; + v.itemName() + &quot; ===&quot;);</span>
-<span class="fc" id="L139">        out.printf(&quot;%-8s %s%n&quot;, &quot;renter&quot;, v.renterUsername());</span>
-<span class="fc" id="L140">        out.printf(&quot;%-8s %s%n&quot;, &quot;start&quot;, v.start().format(FMT));</span>
-<span class="fc" id="L141">        out.printf(&quot;%-8s %s%n&quot;, &quot;end&quot;, v.end().format(FMT));</span>
-<span class="fc" id="L142">        out.printf(&quot;%-8s %s%n&quot;, &quot;status&quot;, v.status().dbValue());</span>
-<span class="fc" id="L143">        out.println(&quot;1) Confirm return&quot;);</span>
-<span class="fc" id="L144">        out.println(&quot;2) Back to list&quot;);</span>
-<span class="fc bfc" id="L145" title="All 2 branches covered.">        if (ask(&quot;&gt;&quot;).equals(&quot;1&quot;)) {</span>
-<span class="fc" id="L146">            rentals.confirmReturn(v.rentalId());</span>
-<span class="fc" id="L147">            out.println(&quot;Return confirmed.&quot;);</span>
+<span class="fc" id="L196">        out.println(&quot;=== &quot; + v.itemName() + &quot; ===&quot;);</span>
+<span class="fc" id="L197">        out.printf(&quot;%-8s %s%n&quot;, &quot;renter&quot;, v.renterUsername());</span>
+<span class="fc" id="L198">        out.printf(&quot;%-8s %s%n&quot;, &quot;start&quot;, v.start().format(FMT));</span>
+<span class="fc" id="L199">        out.printf(&quot;%-8s %s%n&quot;, &quot;end&quot;, v.end().format(FMT));</span>
+<span class="fc" id="L200">        out.printf(&quot;%-8s %s%n&quot;, &quot;status&quot;, v.status().dbValue());</span>
+<span class="fc" id="L201">        out.println(&quot;1) Confirm return&quot;);</span>
+<span class="fc" id="L202">        out.println(&quot;2) Back to list&quot;);</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        if (ask(&quot;&gt;&quot;).equals(&quot;1&quot;)) {</span>
+<span class="fc" id="L204">            rentals.confirmReturn(v.rentalId());</span>
+<span class="fc" id="L205">            out.println(&quot;Return confirmed.&quot;);</span>
         }
-<span class="fc" id="L149">    }</span>
+<span class="fc" id="L207">    }</span>
 
     private void printItem(Item i) {
-<span class="fc" id="L152">        out.println(&quot;=== &quot; + i.name() + &quot; ===&quot;);</span>
-<span class="fc" id="L153">        out.printf(&quot;%-14s %s%n&quot;, &quot;description&quot;, i.description());</span>
-<span class="fc" id="L154">        out.printf(&quot;%-14s %d%n&quot;, &quot;cost per day&quot;, i.costPerDay());</span>
-<span class="fc" id="L155">        out.printf(&quot;%-14s %s%n&quot;, &quot;status&quot;, i.status().dbValue());</span>
-<span class="fc" id="L156">        out.printf(&quot;%-14s %s%n&quot;, &quot;owner&quot;, owner.username());</span>
-<span class="fc" id="L157">        out.printf(&quot;%-14s %s%n&quot;, &quot;listed&quot;, i.createdAt().format(FMT));</span>
-<span class="fc" id="L158">    }</span>
+<span class="fc" id="L210">        out.println(&quot;=== &quot; + i.name() + &quot; ===&quot;);</span>
+<span class="fc" id="L211">        out.printf(&quot;%-14s %s%n&quot;, &quot;description&quot;, i.description());</span>
+<span class="fc" id="L212">        out.printf(&quot;%-14s %d%n&quot;, &quot;cost per day&quot;, i.costPerDay());</span>
+<span class="fc" id="L213">        out.printf(&quot;%-14s %s%n&quot;, &quot;status&quot;, i.status().dbValue());</span>
+<span class="fc" id="L214">        out.printf(&quot;%-14s %s%n&quot;, &quot;owner&quot;, users.usernameOf(i.ownerId()));</span>
+<span class="fc" id="L215">        out.printf(&quot;%-14s %s%n&quot;, &quot;listed&quot;, i.createdAt().format(FMT));</span>
+<span class="fc" id="L216">    }</span>
 
     // ---------- shared list: numbered, 5 per page, next/previous only when they exist ----------
 
     private &lt;T&gt; void pagedList(String title, Supplier&lt;List&lt;T&gt;&gt; source, Function&lt;T, String&gt; label, Consumer&lt;T&gt; detail) {
-<span class="fc" id="L163">        int page = 0;</span>
+<span class="fc" id="L221">        int page = 0;</span>
         while (true) {
-<span class="fc" id="L165">            List&lt;T&gt; all = source.get(); // reloaded each time: an action may have changed the list</span>
-<span class="fc" id="L166">            int pages = Math.max(1, (all.size() + PAGE_SIZE - 1) / PAGE_SIZE);</span>
-<span class="fc" id="L167">            page = Math.min(page, pages - 1);</span>
-<span class="fc" id="L168">            List&lt;T&gt; slice = all.subList(page * PAGE_SIZE, Math.min(all.size(), (page + 1) * PAGE_SIZE));</span>
+<span class="fc" id="L223">            List&lt;T&gt; all = source.get(); // reloaded each time: an action may have changed the list</span>
+<span class="fc" id="L224">            int pages = Math.max(1, (all.size() + PAGE_SIZE - 1) / PAGE_SIZE);</span>
+<span class="fc" id="L225">            page = Math.min(page, pages - 1);</span>
+<span class="fc" id="L226">            List&lt;T&gt; slice = all.subList(page * PAGE_SIZE, Math.min(all.size(), (page + 1) * PAGE_SIZE));</span>
 
-<span class="fc" id="L170">            out.println();</span>
-<span class="fc" id="L171">            out.println(&quot;=== &quot; + title + &quot; ===&quot;);</span>
-<span class="fc bfc" id="L172" title="All 2 branches covered.">            if (all.isEmpty()) out.println(&quot;(nothing here)&quot;);</span>
-<span class="fc" id="L173">            int n = 1;</span>
-<span class="fc bfc" id="L174" title="All 2 branches covered.">            for (T t : slice) out.println((n++) + &quot;) &quot; + label.apply(t));</span>
-<span class="fc bfc" id="L175" title="All 2 branches covered.">            int next = page + 1 &lt; pages ? n++ : -1;</span>
-<span class="fc bfc" id="L176" title="All 2 branches covered.">            int prev = page &gt; 0 ? n++ : -1;</span>
-<span class="fc" id="L177">            int back = n;</span>
-<span class="fc bfc" id="L178" title="All 2 branches covered.">            if (next &gt; 0) out.println(next + &quot;) Next page&quot;);</span>
-<span class="fc bfc" id="L179" title="All 2 branches covered.">            if (prev &gt; 0) out.println(prev + &quot;) Previous page&quot;);</span>
-<span class="fc" id="L180">            out.println(back + &quot;) Back to menu&quot;);</span>
+<span class="fc" id="L228">            out.println();</span>
+<span class="fc" id="L229">            out.println(&quot;=== &quot; + title + &quot; ===&quot;);</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">            if (all.isEmpty()) out.println(&quot;(nothing here)&quot;);</span>
+<span class="fc" id="L231">            int n = 1;</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">            for (T t : slice) out.println((n++) + &quot;) &quot; + label.apply(t));</span>
+<span class="fc bfc" id="L233" title="All 2 branches covered.">            int next = page + 1 &lt; pages ? n++ : -1;</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">            int prev = page &gt; 0 ? n++ : -1;</span>
+<span class="fc" id="L235">            int back = n;</span>
+<span class="fc bfc" id="L236" title="All 2 branches covered.">            if (next &gt; 0) out.println(next + &quot;) Next page&quot;);</span>
+<span class="fc bfc" id="L237" title="All 2 branches covered.">            if (prev &gt; 0) out.println(prev + &quot;) Previous page&quot;);</span>
+<span class="fc" id="L238">            out.println(back + &quot;) Back to menu&quot;);</span>
 
             int choice;
             try {
-<span class="fc" id="L184">                choice = Integer.parseInt(ask(&quot;&gt;&quot;));</span>
-<span class="fc" id="L185">            } catch (NumberFormatException e) {</span>
-<span class="fc" id="L186">                AppLogger.get().warn(&quot;validation.failed&quot;, Map.of(&quot;entity&quot;, &quot;Menu&quot;, &quot;field&quot;, &quot;choice&quot;, &quot;reason&quot;, &quot;not_integer&quot;));</span>
-<span class="fc" id="L187">                out.println(&quot;Please enter a number from the list.&quot;);</span>
-<span class="fc" id="L188">                continue;</span>
-<span class="fc" id="L189">            }</span>
-<span class="fc bfc" id="L190" title="All 4 branches covered.">            if (choice &gt;= 1 &amp;&amp; choice &lt;= slice.size()) detail.accept(slice.get(choice - 1));</span>
-<span class="fc bfc" id="L191" title="All 4 branches covered.">            else if (next &gt; 0 &amp;&amp; choice == next) page++;</span>
-<span class="fc bfc" id="L192" title="All 4 branches covered.">            else if (prev &gt; 0 &amp;&amp; choice == prev) page--;</span>
-<span class="fc bfc" id="L193" title="All 2 branches covered.">            else if (choice == back) return;</span>
-<span class="fc" id="L194">            else out.println(&quot;Please enter a number from the list.&quot;);</span>
-<span class="fc" id="L195">        }</span>
+<span class="fc" id="L242">                choice = Integer.parseInt(ask(&quot;&gt;&quot;));</span>
+<span class="fc" id="L243">            } catch (NumberFormatException e) {</span>
+<span class="fc" id="L244">                AppLogger.get().warn(&quot;validation.failed&quot;, Map.of(&quot;entity&quot;, &quot;Menu&quot;, &quot;field&quot;, &quot;choice&quot;, &quot;reason&quot;, &quot;not_integer&quot;));</span>
+<span class="fc" id="L245">                out.println(&quot;Please enter a number from the list.&quot;);</span>
+<span class="fc" id="L246">                continue;</span>
+<span class="fc" id="L247">            }</span>
+<span class="fc bfc" id="L248" title="All 4 branches covered.">            if (choice &gt;= 1 &amp;&amp; choice &lt;= slice.size()) detail.accept(slice.get(choice - 1));</span>
+<span class="fc bfc" id="L249" title="All 4 branches covered.">            else if (next &gt; 0 &amp;&amp; choice == next) page++;</span>
+<span class="fc bfc" id="L250" title="All 4 branches covered.">            else if (prev &gt; 0 &amp;&amp; choice == prev) page--;</span>
+<span class="fc bfc" id="L251" title="All 2 branches covered.">            else if (choice == back) return;</span>
+<span class="fc" id="L252">            else out.println(&quot;Please enter a number from the list.&quot;);</span>
+<span class="fc" id="L253">        }</span>
     }
 
     // ---------- input helpers ----------
 
     private String ask(String label) {
-<span class="fc bfc" id="L201" title="All 2 branches covered.">        out.print(label.equals(&quot;&gt;&quot;) ? &quot;&gt; &quot; : label + &quot;: &quot;);</span>
-<span class="fc" id="L202">        out.flush();</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">        out.print(label.equals(&quot;&gt;&quot;) ? &quot;&gt; &quot; : label + &quot;: &quot;);</span>
+<span class="fc" id="L260">        out.flush();</span>
         try {
-<span class="fc" id="L204">            String line = in.readLine();</span>
-<span class="fc bfc" id="L205" title="All 2 branches covered.">            if (line == null) throw new InputClosed();</span>
-<span class="fc" id="L206">            return line.trim();</span>
-<span class="fc" id="L207">        } catch (IOException e) {</span>
-<span class="fc" id="L208">            AppLogger.get().warn(&quot;input.failed&quot;, Map.of(&quot;error&quot;, e.getClass().getSimpleName()));</span>
-<span class="fc" id="L209">            throw new InputClosed();</span>
+<span class="fc" id="L262">            String line = in.readLine();</span>
+<span class="fc bfc" id="L263" title="All 2 branches covered.">            if (line == null) throw new InputClosed();</span>
+<span class="fc" id="L264">            return line.trim();</span>
+<span class="fc" id="L265">        } catch (IOException e) {</span>
+<span class="fc" id="L266">            AppLogger.get().warn(&quot;input.failed&quot;, Map.of(&quot;error&quot;, e.getClass().getSimpleName()));</span>
+<span class="fc" id="L267">            throw new InputClosed();</span>
         }
     }
 
     private static int parseInt(String field, String raw) {
         try {
-<span class="fc" id="L215">            return Integer.parseInt(raw);</span>
-<span class="fc" id="L216">        } catch (NumberFormatException e) {</span>
-<span class="fc" id="L217">            AppLogger.get().warn(&quot;validation.failed&quot;, Map.of(&quot;entity&quot;, &quot;Input&quot;, &quot;field&quot;, field, &quot;reason&quot;, &quot;not_integer&quot;));</span>
-<span class="fc" id="L218">            throw new BusinessRuleException(field + &quot; must be a whole number.&quot;);</span>
+<span class="fc" id="L273">            return Integer.parseInt(raw);</span>
+<span class="fc" id="L274">        } catch (NumberFormatException e) {</span>
+<span class="fc" id="L275">            AppLogger.get().warn(&quot;validation.failed&quot;, Map.of(&quot;entity&quot;, &quot;Input&quot;, &quot;field&quot;, field, &quot;reason&quot;, &quot;not_integer&quot;));</span>
+<span class="fc" id="L276">            throw new BusinessRuleException(field + &quot; must be a whole number.&quot;);</span>
         }
     }
 
+    // ---------- failure reporting ----------
+
     private void reportFailure(RuntimeException error) {
-<span class="fc" id="L223">        AppLogger.get().warn(&quot;operation.rejected&quot;, Map.of(&quot;error&quot;, error.getClass().getSimpleName()));</span>
-<span class="fc bfc" id="L224" title="All 2 branches covered.">        String message = error instanceof BusinessRuleException ? error.getMessage()</span>
-<span class="fc" id="L225">                : &quot;Could not complete the operation. Please try again.&quot;;</span>
-<span class="fc" id="L226">        out.println(&quot;Error: &quot; + message);</span>
-<span class="fc" id="L227">    }</span>
+<span class="fc" id="L283">        AppLogger.get().warn(&quot;operation.rejected&quot;, Map.of(&quot;error&quot;, error.getClass().getSimpleName()));</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">        String message = error instanceof BusinessRuleException ? error.getMessage()</span>
+<span class="fc" id="L285">                : &quot;Could not complete the operation. Please try again.&quot;;</span>
+<span class="fc" id="L286">        out.println(&quot;Error: &quot; + message);</span>
+<span class="fc" id="L287">    }</span>
 
     private void unexpectedFailure(RuntimeException error) {
-<span class="fc" id="L230">        AppLogger.get().error(&quot;app.unexpected&quot;, Map.of(&quot;error&quot;, error.getClass().getSimpleName()));</span>
-<span class="fc" id="L231">        out.println(&quot;Error: Something went wrong. Please try again.&quot;);</span>
-<span class="fc" id="L232">    }</span>
+<span class="fc" id="L290">        AppLogger.get().error(&quot;app.unexpected&quot;, Map.of(&quot;error&quot;, error.getClass().getSimpleName()));</span>
+<span class="fc" id="L291">        out.println(&quot;Error: Something went wrong. Please try again.&quot;);</span>
+<span class="fc" id="L292">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

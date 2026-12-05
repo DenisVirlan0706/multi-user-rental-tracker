@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UserValidator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">Multi-user_rental_tracker</a> &gt; <a href="index.source.html" class="el_package">service</a> &gt; <span class="el_source">UserValidator.java</span></div><h1>UserValidator.java</h1><pre class="source lang-java linenums">
+package service;
+
+import exception.BusinessRuleException;
+import infrastructure.AppLogger;
+
+import java.util.Map;
+import java.util.regex.Pattern;
+
+<span class="fc" id="L10">public class UserValidator {</span>
+    private static final int MIN_USERNAME_LENGTH = 3;
+    private static final int MAX_USERNAME_LENGTH = 20;
+    private static final int MIN_PASSWORD_LENGTH = 8;
+    private static final int MAX_PASSWORD_LENGTH = 72; // bcrypt only uses the first 72 bytes
+<span class="fc" id="L15">    private static final Pattern USERNAME_CHARS = Pattern.compile(&quot;[A-Za-z0-9_]+&quot;);</span>
+
+    public void validate(String username, String password) {
+<span class="fc" id="L18">        validateUsername(username);</span>
+<span class="fc" id="L19">        validatePassword(password);</span>
+<span class="fc" id="L20">    }</span>
+
+    private void validateUsername(String username) {
+<span class="fc bfc" id="L23" title="All 4 branches covered.">        if (username == null || username.isBlank()) {</span>
+<span class="nc" id="L24">            fail(&quot;username&quot;, &quot;blank&quot;, &quot;Username cannot be empty.&quot;);</span>
+        }
+<span class="fc" id="L26">        String clean = username.trim();</span>
+<span class="fc bfc" id="L27" title="All 4 branches covered.">        if (clean.length() &lt; MIN_USERNAME_LENGTH || clean.length() &gt; MAX_USERNAME_LENGTH) {</span>
+<span class="nc" id="L28">            fail(&quot;username&quot;, &quot;bad_length&quot;, &quot;Username must be 3 to 20 characters.&quot;);</span>
+        }
+<span class="fc bfc" id="L30" title="All 2 branches covered.">        if (!USERNAME_CHARS.matcher(clean).matches()) {</span>
+<span class="nc" id="L31">            fail(&quot;username&quot;, &quot;bad_characters&quot;, &quot;Username can only contain letters, digits and underscores.&quot;);</span>
+        }
+<span class="fc" id="L33">    }</span>
+
+    private void validatePassword(String password) {
+<span class="fc bfc" id="L36" title="All 4 branches covered.">        if (password == null || password.isBlank()) {</span>
+<span class="nc" id="L37">            fail(&quot;password&quot;, &quot;blank&quot;, &quot;Password cannot be empty.&quot;);</span>
+        }
+<span class="fc bfc" id="L39" title="All 2 branches covered.">        if (password.length() &lt; MIN_PASSWORD_LENGTH) {</span>
+<span class="nc" id="L40">            fail(&quot;password&quot;, &quot;too_short&quot;, &quot;Password must be at least 8 characters.&quot;);</span>
+        }
+<span class="fc bfc" id="L42" title="All 2 branches covered.">        if (password.length() &gt; MAX_PASSWORD_LENGTH) {</span>
+<span class="nc" id="L43">            fail(&quot;password&quot;, &quot;too_long&quot;, &quot;Password must be at most 72 characters.&quot;);</span>
+        }
+<span class="fc" id="L45">    }</span>
+
+    /** Logs only which rule failed, never the username or password itself. */
+    private static void fail(String field, String reason, String message) {
+<span class="fc" id="L49">        AppLogger.get().warn(&quot;validation.failed&quot;, Map.of(&quot;entity&quot;, &quot;User&quot;, &quot;field&quot;, field, &quot;reason&quot;, reason));</span>
+<span class="fc" id="L50">        throw new BusinessRuleException(message);</span>
+    }
+}
+
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>
