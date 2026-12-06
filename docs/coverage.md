@@ -1,49 +1,57 @@
-# Coverage and verification
+# Test coverage
 
-Verified on 22 November 2026 with:
+Coverage is measured with JaCoCo during `mvn clean verify`. The report is written to
+`target/site/jacoco/index.html`; a committed copy is in [coverage/index.html](coverage/index.html).
 
-```sh
-mvn -B -Dsurefire.runOrder=random clean verify
+To refresh the committed copy after a full test run, on PowerShell:
+
+```powershell
+Copy-Item target/site/jacoco/* docs/coverage/ -Recurse -Force
 ```
 
-All 204 tests passed, with no failures, errors or skipped tests. The randomized class
-order also checks that the repository, seed and logging tests do not depend on each other.
-Local verification used JDK 25.0.4.1 with compilation targeting Java 17 (`--release 17`).
-The Java 17 container runtime remains part of the pending Docker check below.
+Or on Linux/macOS:
 
-| JaCoCo counter | Covered | Total | Coverage |
-|---|---:|---:|---:|
-| Instructions | 2710 | 2731 | 99.23% |
-| Branches | 144 | 146 | 98.63% |
-| Lines | 499 | 507 | 98.42% |
-| Methods | 149 | 149 | 100% |
+```sh
+cp -R target/site/jacoco/. docs/coverage/
+```
 
-Open [the HTML report](coverage/index.html) for the package and source-line details.
-The XML and CSV reports are committed alongside it.
+## Results
+
+280 tests, 37 classes.
+
+| Counter | Covered | Missed | Coverage |
+|---|---|---|---|
+| Instructions | 3135 | 70 | 97.8% |
+| Branches | 199 | 2 | 99.0% |
+
+Every class is fully covered except the four listed below.
+
+| Class | Missed instructions | Missed branches |
+|---|---|---|
+| `UserValidator` | 24 | 0 |
+| `ItemValidator` | 20 | 0 |
+| `Main` | 14 | 0 |
+| `ConsoleApp` | 12 | 0 |
+| `Database` | 0 | 2 |
 
 ## Remaining gaps
 
-Eight source lines are not exercised: the outer unexpected-startup fallback in
-`Main`, the equivalent fallback before the menu in `ConsoleApp.run`, and propagation
-of end-of-input from inside a menu action. Unexpected errors during a menu action
-are covered, including returning to the next menu choice without exposing internals.
+- **`UserValidator`, `ItemValidator`.** All branches are covered (18 of 18 and 14 of 14):
+  every rule is tested for both a valid and an invalid value. The missed instructions are
+  the code after the calls to the private `fail(...)` helper, which always throws and logs
+  the rejection, so they cannot run. `RentalValidator` uses a helper that returns the
+  exception instead and shows no gap.
+- **`Main`.** The entry point is wired for tests through `Main.run(...)` and an
+  exit handler that tests replace. The uncovered instructions are on failure and
+  construction paths that a test cannot reach without shutting down the test JVM.
+- **`ConsoleApp`.** 12 of 886 instructions (1.4%) are in rarely reached console branches.
+- **`Database`.** Two of the 14 branches in the connection and migration code are not
+  exercised.
 
-Two branches are JDBC resource-cleanup exception paths in `Database.migrateUsers`.
-The tests use real SQLite connections rather than driver mocks that force failures
-while closing a statement or result set. Normal cleanup, failed initialization,
-legacy migration, repeat startup and connection closing are covered.
+## What the tests cover
 
-## Other checks
-
-- The executable JAR was run against a new SQLite file. It created an account,
-  listed an item, then found that item after a second process reopened the file.
-- Both `sample-data.sql` and a temporary copy of the bundled `app.db` were checked
-  for working bcrypt demo credentials and listings across multiple owners.
-- The ER diagram PNG was rendered from its Mermaid source and visually checked.
-- `docker compose config --quiet` passed.
-- A Docker build was attempted, but the local Docker Linux engine was unavailable
-  (`docker_engine_linux` pipe missing). The image build and persistence across
-  container replacement still need to be run on a working Docker installation.
-
-Re-run the suite and refresh `docs/coverage` after merging authentication and
-ownership changes; this report describes the current data/infrastructure branch.
+Tests use real, isolated SQLite files. They cover repository operations and constraints,
+legacy migration, credential queries, both seed sources, authentication (register, login
+and logout, including accounts without a stored hash), validators, ownership rules,
+service behavior, the sign-in screen and menus, structured logging and the absence of
+credentials from logs.
