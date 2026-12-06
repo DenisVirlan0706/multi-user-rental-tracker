@@ -162,6 +162,24 @@ class LoggingIntegrationTest {
             assertFalse(text().contains("internal-details-must-stay-private"));
         }
     }
+    @Test
+    void authenticationEventsLogIdsAndFixedReasonsNeverCredentials() {
+        String password = "never-log-this-password-2";
+        try (Database db = open()) {
+            Wiring w = new Wiring(db);
+            User user = w.authService.register("alice", password);
+            w.authService.login("alice", password);
+            assertThrows(BusinessRuleException.class,
+                    () -> w.authService.login("alice", "wrong-password-1"));
+
+            assertEvent("INFO", "auth.registered", "user_id=" + user.id());
+            assertEvent("INFO", "auth.login", "user_id=" + user.id());
+            assertEvent("WARN", "auth.rejected", "reason=invalid_credentials");
+        }
+        assertFalse(text().contains(password));
+        assertFalse(text().contains("wrong-password-1"));
+        assertFalse(text().contains("alice"));
+    }
 
     private Database open() {
         return new Database(dir.resolve("test.db").toString());

@@ -2,8 +2,11 @@ package service;
 
 import domain.User;
 import exception.BusinessRuleException;
+import infrastructure.AppLogger;
 import infrastructure.PasswordHasher;
 import repository.UserRepository;
+
+import java.util.Map;
 
 public class AuthService {
 
@@ -26,25 +29,32 @@ public class AuthService {
         if (users.findByUsername(cleanName).isPresent()) {
             throw new BusinessRuleException("Username already taken.");
         }
-        return users.insert(cleanName, hasher.hash(password));
+        User user = users.insert(cleanName, hasher.hash(password));
+        AppLogger.get().info("auth.registered", Map.of("user_id", user.id()));
+        return user;
     }
 
     public void login(String username, String password) {
         if (username == null || password == null) {
-            throw new BusinessRuleException(INVALID_CREDENTIALS);
+            throw rejected();
         }
         String cleanName = username.trim();
-        User user = users.findByUsername(cleanName)
-                .orElseThrow(() -> new BusinessRuleException(INVALID_CREDENTIALS));
-        String storedHash = users.findPasswordHash(cleanName)
-                .orElseThrow(() -> new BusinessRuleException(INVALID_CREDENTIALS));
+        User user = users.findByUsername(cleanName).orElseThrow(this::rejected);
+        String storedHash = users.findPasswordHash(cleanName).orElseThrow(this::rejected);
         if (!hasher.verify(password, storedHash)) {
-            throw new BusinessRuleException(INVALID_CREDENTIALS);
+            throw rejected();
         }
         session.login(user);
+        AppLogger.get().info("auth.login", Map.of("user_id", user.id()));
     }
 
     public void logout() {
         session.logout();
+    }
+
+    /** Same message and log entry for every failure, so nothing reveals which usernames exist. */
+    private BusinessRuleException rejected() {
+        AppLogger.get().warn("auth.rejected", Map.of("reason", "invalid_credentials"));
+        return new BusinessRuleException(INVALID_CREDENTIALS);
     }
 }
