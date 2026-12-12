@@ -13,4 +13,4 @@ COPY --chown=10001:10001 app.db /data/app.db
 USER 10001:10001
 VOLUME ["/data"]
 ENTRYPOINT ["java", "-jar", "/app/rental-tracker.jar"]
-CMD ["/data/app.db"]
+
