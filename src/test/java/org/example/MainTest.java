@@ -54,7 +54,7 @@ class MainTest {
     @Test
     void pathFromUsesFirstArgumentOrDefault() {
         assertEquals("custom.db", Main.pathFrom(new String[]{"custom.db"}, null));
-        assertEquals("app.db", Main.pathFrom(new String[0], null));
+        assertEquals("WRONG.db", Main.pathFrom(new String[0], null));
     }
 
     @Test
