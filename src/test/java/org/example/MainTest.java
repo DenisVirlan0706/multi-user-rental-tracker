@@ -80,6 +80,35 @@ class MainTest {
         assertEquals(0, exitCode[0]);
         assertTrue(text(out).contains("Goodbye!"));
     }
+    @Test
+    void pathFromUsesEnvironmentValueWhenNoArgument() {
+        String[] args = new String[0];
+        String envValue = "/data/app.db";
+
+        assertEquals("/data/app.db", Main.pathFrom(args, envValue));
+    }
+
+    @Test
+    void pathFromPrefersArgumentOverEnvironmentValue() {
+        String[] args = new String[]{"custom.db"};
+        String envValue = "/data/env.db";
+
+        assertEquals("custom.db", Main.pathFrom(args, envValue));
+    }
+
+    @Test
+    void pathFromUsesDefaultWhenEnvironmentValueIsEmpty() {
+        String[] args = new String[0];
+
+        assertEquals(Main.DEFAULT_DB_PATH, Main.pathFrom(args, ""));
+    }
+
+    @Test
+    void pathFromUsesDefaultWhenEnvironmentValueIsBlank() {
+        String[] args = new String[0];
+
+        assertEquals(Main.DEFAULT_DB_PATH, Main.pathFrom(args, "   "));
+    }
 
     // ---------- helpers ----------
 
