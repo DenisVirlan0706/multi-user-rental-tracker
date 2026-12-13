@@ -21,6 +21,7 @@ import java.util.Map;
 
 public final class Main {
     static final String DEFAULT_DB_PATH = "app.db";
+    static final String DB_PATH_ENV = "RENTAL_DB_PATH";
 
     /** Replaced in tests so that the test JVM is not shut down. */
     static IntConsumer exitHandler = System::exit;
@@ -28,11 +29,17 @@ public final class Main {
     private Main() {}
 
     public static void main(String[] args) {
-        exitHandler.accept(run(pathFrom(args), System.in, System.out, System.err));
+        exitHandler.accept(run(pathFrom(args, System.getenv(DB_PATH_ENV)), System.in, System.out, System.err));
     }
 
-    static String pathFrom(String[] args) {
-        return args.length > 0 ? args[0] : DEFAULT_DB_PATH;
+    static String pathFrom(String[] args, String envValue) {
+        if (args.length > 0) {
+            return args[0];
+        }
+        if (envValue != null && !envValue.isBlank()) {
+            return envValue;
+        }
+        return DEFAULT_DB_PATH;
     }
 
     /** Wires the layers together and runs the console app. Returns the process exit code. */

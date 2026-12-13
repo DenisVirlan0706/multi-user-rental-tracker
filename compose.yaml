@@ -1,7 +1,9 @@
 services:
-  tracker:
+  app:
     build: .
     image: rental-tracker
+    environment:
+      RENTAL_DB_PATH: /data/app.db
     stdin_open: true
     tty: true
     volumes:
