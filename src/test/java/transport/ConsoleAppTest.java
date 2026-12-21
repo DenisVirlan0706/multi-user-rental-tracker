@@ -493,6 +493,14 @@ class ConsoleAppTest extends ServiceTestBase {
                 userService, auth, itemService, rentalService, session).run();
         return bytes.toString(StandardCharsets.UTF_8);
     }
+    @Test
+    void endOfInputInsideAnActionLeavesCleanly() {
+        owner();
+
+        String output = assertDoesNotThrow(() -> run("1"));
+
+        assertFalse(output.contains("Error:"));
+    }
 
     private static int count(String text, String part) {
         return text.split(Pattern.quote(part), -1).length - 1;
