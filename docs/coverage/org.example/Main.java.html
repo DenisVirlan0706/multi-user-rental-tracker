@@ -21,46 +21,53 @@ import java.util.Map;
 
 public final class Main {
     static final String DEFAULT_DB_PATH = &quot;app.db&quot;;
+    static final String DB_PATH_ENV = &quot;RENTAL_DB_PATH&quot;;
 
     /** Replaced in tests so that the test JVM is not shut down. */
-<span class="fc" id="L26">    static IntConsumer exitHandler = System::exit;</span>
+<span class="fc" id="L27">    static IntConsumer exitHandler = System::exit;</span>
 
     private Main() {}
 
     public static void main(String[] args) {
-<span class="fc" id="L31">        exitHandler.accept(run(pathFrom(args), System.in, System.out, System.err));</span>
-<span class="fc" id="L32">    }</span>
+<span class="fc" id="L32">        exitHandler.accept(run(pathFrom(args, System.getenv(DB_PATH_ENV)), System.in, System.out, System.err));</span>
+<span class="fc" id="L33">    }</span>
 
-    static String pathFrom(String[] args) {
-<span class="fc bfc" id="L35" title="All 2 branches covered.">        return args.length &gt; 0 ? args[0] : DEFAULT_DB_PATH;</span>
+    static String pathFrom(String[] args, String envValue) {
+<span class="fc bfc" id="L36" title="All 2 branches covered.">        if (args.length &gt; 0) {</span>
+<span class="fc" id="L37">            return args[0];</span>
+        }
+<span class="fc bfc" id="L39" title="All 4 branches covered.">        if (envValue != null &amp;&amp; !envValue.isBlank()) {</span>
+<span class="fc" id="L40">            return envValue;</span>
+        }
+<span class="fc" id="L42">        return DEFAULT_DB_PATH;</span>
     }
 
     /** Wires the layers together and runs the console app. Returns the process exit code. */
     static int run(String path, InputStream in, PrintStream out, PrintStream err) {
-<span class="fc" id="L40">        try (Database db = new Database(path)) {</span>
-<span class="fc" id="L41">            SqliteUserRepository users = new SqliteUserRepository(db);</span>
-<span class="fc" id="L42">            SqliteItemRepository items = new SqliteItemRepository(db);</span>
-<span class="fc" id="L43">            SqliteRentalRepository rentals = new SqliteRentalRepository(db);</span>
+<span class="fc" id="L47">        try (Database db = new Database(path)) {</span>
+<span class="fc" id="L48">            SqliteUserRepository users = new SqliteUserRepository(db);</span>
+<span class="fc" id="L49">            SqliteItemRepository items = new SqliteItemRepository(db);</span>
+<span class="fc" id="L50">            SqliteRentalRepository rentals = new SqliteRentalRepository(db);</span>
 
-<span class="fc" id="L45">            Session session = new Session();</span>
-<span class="fc" id="L46">            OwnershipChecker ownership = new OwnershipChecker(session);</span>
+<span class="fc" id="L52">            Session session = new Session();</span>
+<span class="fc" id="L53">            OwnershipChecker ownership = new OwnershipChecker(session);</span>
 
-<span class="fc" id="L48">            UserService userService = new UserService(users);</span>
-<span class="fc" id="L49">            ItemService itemService = new ItemService(items, rentals, session, new ItemValidator(), ownership);</span>
-<span class="fc" id="L50">            RentalService rentalService = new RentalService(items, rentals, users,</span>
-<span class="fc" id="L51">                    Clock.systemDefaultZone(), session, ownership);</span>
+<span class="fc" id="L55">            UserService userService = new UserService(users);</span>
+<span class="fc" id="L56">            ItemService itemService = new ItemService(items, rentals, session, new ItemValidator(), ownership);</span>
+<span class="fc" id="L57">            RentalService rentalService = new RentalService(items, rentals, users,</span>
+<span class="fc" id="L58">                    Clock.systemDefaultZone(), session, ownership);</span>
 
-<span class="fc" id="L53">            AuthService authService = new AuthService(users, new PasswordHasher(), session);</span>
-<span class="fc" id="L54">            new ConsoleApp(in, out, userService, authService, itemService, rentalService, session).run();</span>
-<span class="fc" id="L55">            return 0;</span>
-<span class="fc" id="L56">        } catch (DatabaseConnectionException e) {</span>
-<span class="fc" id="L57">            AppLogger.get().error(&quot;app.startup_failed&quot;, Map.of(&quot;error&quot;, e.getClass().getSimpleName()));</span>
-<span class="fc" id="L58">            err.println(&quot;Error: Cannot open or initialise the database. Check its path and permissions.&quot;);</span>
-<span class="fc" id="L59">            return 1;</span>
-<span class="nc" id="L60">        } catch (RuntimeException e) {</span>
-<span class="nc" id="L61">            AppLogger.get().error(&quot;app.unexpected&quot;, Map.of(&quot;error&quot;, e.getClass().getSimpleName()));</span>
-<span class="nc" id="L62">            err.println(&quot;Error: The application could not continue.&quot;);</span>
-<span class="nc" id="L63">            return 1;</span>
+<span class="fc" id="L60">            AuthService authService = new AuthService(users, new PasswordHasher(), session);</span>
+<span class="fc" id="L61">            new ConsoleApp(in, out, userService, authService, itemService, rentalService, session).run();</span>
+<span class="fc" id="L62">            return 0;</span>
+<span class="fc" id="L63">        } catch (DatabaseConnectionException e) {</span>
+<span class="fc" id="L64">            AppLogger.get().error(&quot;app.startup_failed&quot;, Map.of(&quot;error&quot;, e.getClass().getSimpleName()));</span>
+<span class="fc" id="L65">            err.println(&quot;Error: Cannot open or initialise the database. Check its path and permissions.&quot;);</span>
+<span class="fc" id="L66">            return 1;</span>
+<span class="fc" id="L67">        } catch (RuntimeException e) {</span>
+<span class="fc" id="L68">            AppLogger.get().error(&quot;app.unexpected&quot;, Map.of(&quot;error&quot;, e.getClass().getSimpleName()));</span>
+<span class="fc" id="L69">            err.println(&quot;Error: The application could not continue.&quot;);</span>
+<span class="fc" id="L70">            return 1;</span>
         }
     }
 }

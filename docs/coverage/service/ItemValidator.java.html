@@ -13,25 +13,25 @@ import java.util.Map;
 
     public void validate(String name, String description, int costPerDay) {
 <span class="fc bfc" id="L15" title="All 4 branches covered.">        if (name == null || name.isBlank()) {</span>
-<span class="nc" id="L16">            fail(&quot;name&quot;, &quot;blank&quot;, &quot;Item name cannot be empty.&quot;);</span>
+<span class="fc" id="L16">            throw fail(&quot;name&quot;, &quot;blank&quot;, &quot;Item name cannot be empty.&quot;);</span>
         }
 <span class="fc bfc" id="L18" title="All 2 branches covered.">        if (name.length() &gt; MAX_NAME_LENGTH) {</span>
-<span class="nc" id="L19">            fail(&quot;name&quot;, &quot;too_long&quot;, &quot;Item name is too long.&quot;);</span>
+<span class="fc" id="L19">            throw fail(&quot;name&quot;, &quot;too_long&quot;, &quot;Item name is too long.&quot;);</span>
         }
 <span class="fc bfc" id="L21" title="All 4 branches covered.">        if (description == null || description.isBlank()) {</span>
-<span class="nc" id="L22">            fail(&quot;description&quot;, &quot;blank&quot;, &quot;Description cannot be empty.&quot;);</span>
+<span class="fc" id="L22">            throw fail(&quot;description&quot;, &quot;blank&quot;, &quot;Description cannot be empty.&quot;);</span>
         }
 <span class="fc bfc" id="L24" title="All 2 branches covered.">        if (description.length() &gt; MAX_DESCRIPTION_LENGTH) {</span>
-<span class="nc" id="L25">            fail(&quot;description&quot;, &quot;too_long&quot;, &quot;Description is too long.&quot;);</span>
+<span class="fc" id="L25">            throw fail(&quot;description&quot;, &quot;too_long&quot;, &quot;Description is too long.&quot;);</span>
         }
 <span class="fc bfc" id="L27" title="All 2 branches covered.">        if (costPerDay &lt; 0) {</span>
-<span class="nc" id="L28">            fail(&quot;cost_per_day&quot;, &quot;negative&quot;, &quot;Cost per day cannot be negative.&quot;);</span>
+<span class="fc" id="L28">            throw fail(&quot;cost_per_day&quot;, &quot;negative&quot;, &quot;Cost per day cannot be negative.&quot;);</span>
         }
 <span class="fc" id="L30">    }</span>
 
-    private static void fail(String field, String reason, String message) {
+    private static BusinessRuleException fail(String field, String reason, String message) {
 <span class="fc" id="L33">        AppLogger.get().warn(&quot;validation.failed&quot;, Map.of(&quot;entity&quot;, &quot;Item&quot;, &quot;field&quot;, field, &quot;reason&quot;, reason));</span>
-<span class="fc" id="L34">        throw new BusinessRuleException(message);</span>
+<span class="fc" id="L34">        return new BusinessRuleException(message);</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

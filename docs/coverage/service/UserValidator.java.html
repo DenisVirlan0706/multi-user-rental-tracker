@@ -18,37 +18,36 @@ import java.util.regex.Pattern;
 <span class="fc" id="L18">        validateUsername(username);</span>
 <span class="fc" id="L19">        validatePassword(password);</span>
 <span class="fc" id="L20">    }</span>
-
     private void validateUsername(String username) {
-<span class="fc bfc" id="L23" title="All 4 branches covered.">        if (username == null || username.isBlank()) {</span>
-<span class="nc" id="L24">            fail(&quot;username&quot;, &quot;blank&quot;, &quot;Username cannot be empty.&quot;);</span>
+<span class="fc bfc" id="L22" title="All 4 branches covered.">        if (username == null || username.isBlank()) {</span>
+<span class="fc" id="L23">            throw fail(&quot;username&quot;, &quot;blank&quot;, &quot;Username cannot be empty.&quot;);</span>
         }
-<span class="fc" id="L26">        String clean = username.trim();</span>
-<span class="fc bfc" id="L27" title="All 4 branches covered.">        if (clean.length() &lt; MIN_USERNAME_LENGTH || clean.length() &gt; MAX_USERNAME_LENGTH) {</span>
-<span class="nc" id="L28">            fail(&quot;username&quot;, &quot;bad_length&quot;, &quot;Username must be 3 to 20 characters.&quot;);</span>
+<span class="fc" id="L25">        String clean = username.trim();</span>
+<span class="fc bfc" id="L26" title="All 4 branches covered.">        if (clean.length() &lt; MIN_USERNAME_LENGTH || clean.length() &gt; MAX_USERNAME_LENGTH) {</span>
+<span class="fc" id="L27">            throw fail(&quot;username&quot;, &quot;bad_length&quot;, &quot;Username must be 3 to 20 characters.&quot;);</span>
         }
-<span class="fc bfc" id="L30" title="All 2 branches covered.">        if (!USERNAME_CHARS.matcher(clean).matches()) {</span>
-<span class="nc" id="L31">            fail(&quot;username&quot;, &quot;bad_characters&quot;, &quot;Username can only contain letters, digits and underscores.&quot;);</span>
+<span class="fc bfc" id="L29" title="All 2 branches covered.">        if (!USERNAME_CHARS.matcher(clean).matches()) {</span>
+<span class="fc" id="L30">            throw fail(&quot;username&quot;, &quot;bad_characters&quot;, &quot;Username can only contain letters, digits and underscores.&quot;);</span>
         }
-<span class="fc" id="L33">    }</span>
+<span class="fc" id="L32">    }</span>
 
     private void validatePassword(String password) {
-<span class="fc bfc" id="L36" title="All 4 branches covered.">        if (password == null || password.isBlank()) {</span>
-<span class="nc" id="L37">            fail(&quot;password&quot;, &quot;blank&quot;, &quot;Password cannot be empty.&quot;);</span>
+<span class="fc bfc" id="L35" title="All 4 branches covered.">        if (password == null || password.isBlank()) {</span>
+<span class="fc" id="L36">            throw fail(&quot;password&quot;, &quot;blank&quot;, &quot;Password cannot be empty.&quot;);</span>
         }
-<span class="fc bfc" id="L39" title="All 2 branches covered.">        if (password.length() &lt; MIN_PASSWORD_LENGTH) {</span>
-<span class="nc" id="L40">            fail(&quot;password&quot;, &quot;too_short&quot;, &quot;Password must be at least 8 characters.&quot;);</span>
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (password.length() &lt; MIN_PASSWORD_LENGTH) {</span>
+<span class="fc" id="L39">            throw fail(&quot;password&quot;, &quot;too_short&quot;, &quot;Password must be at least 8 characters.&quot;);</span>
         }
-<span class="fc bfc" id="L42" title="All 2 branches covered.">        if (password.length() &gt; MAX_PASSWORD_LENGTH) {</span>
-<span class="nc" id="L43">            fail(&quot;password&quot;, &quot;too_long&quot;, &quot;Password must be at most 72 characters.&quot;);</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">        if (password.length() &gt; MAX_PASSWORD_LENGTH) {</span>
+<span class="fc" id="L42">            throw fail(&quot;password&quot;, &quot;too_long&quot;, &quot;Password must be at most 72 characters.&quot;);</span>
         }
-<span class="fc" id="L45">    }</span>
+<span class="fc" id="L44">    }</span>
 
-    /** Logs only which rule failed, never the username or password itself. */
-    private static void fail(String field, String reason, String message) {
-<span class="fc" id="L49">        AppLogger.get().warn(&quot;validation.failed&quot;, Map.of(&quot;entity&quot;, &quot;User&quot;, &quot;field&quot;, field, &quot;reason&quot;, reason));</span>
-<span class="fc" id="L50">        throw new BusinessRuleException(message);</span>
+    private static BusinessRuleException fail(String field, String reason, String message) {
+<span class="fc" id="L47">        AppLogger.get().warn(&quot;validation.failed&quot;, Map.of(&quot;entity&quot;, &quot;User&quot;, &quot;field&quot;, field, &quot;reason&quot;, reason));</span>
+<span class="fc" id="L48">        return new BusinessRuleException(message);</span>
     }
+
 }
 
 
