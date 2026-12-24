@@ -11,7 +11,11 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
-
+import org.junit.jupiter.api.io.TempDir;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 class AppLoggerTest {
     private final List<String> lines = new ArrayList<>();
     private final AppLogger logger = new AppLogger(
@@ -56,5 +60,34 @@ class AppLoggerTest {
         assertEquals(3, line.chars().filter(c -> c == '|').count());
         assertTrue(line.contains("bad_key=line1_____ERROR___forged_yes"));
         assertTrue(line.contains("optional=null"));
+    }
+    @Test
+    void writesLineToLogFile(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("app.log");
+
+        AppLogger.outputFor(file.toString()).accept("first line");
+
+        assertEquals(List.of("first line"), Files.readAllLines(file));
+    }
+
+    @Test
+    void appendsInsteadOfOverwriting(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("app.log");
+
+        AppLogger.outputFor(file.toString()).accept("first line");
+        AppLogger.outputFor(file.toString()).accept("second line");
+
+        assertEquals(List.of("first line", "second line"), Files.readAllLines(file));
+    }
+
+    @Test
+    void worksWithoutLogPath() {
+        assertDoesNotThrow(() -> AppLogger.outputFor(null).accept("line"));
+        assertDoesNotThrow(() -> AppLogger.outputFor("  ").accept("line"));
+    }
+
+    @Test
+    void doesNotThrowWhenFileCannotBeWritten(@TempDir Path dir) {
+        assertDoesNotThrow(() -> AppLogger.outputFor(dir.toString()).accept("line"));
     }
 }

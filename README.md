@@ -1,4 +1,5 @@
-# Rental Tracker
+Rental Tracker
+
 Multi-user console rental tracker using Java 17, SQLite, Maven and JUnit 5.
 
 Users register and log in, list items they own, browse and rent items owned by other users, and confirm returns of their own items. The project also provides credential storage and migration, demo data, structured logging, Docker and coverage.
@@ -33,7 +34,7 @@ Account rules:
 
 Field	Rule
 Username	3 to 20 characters after trimming; letters, digits and _ only; must be unique
-Password	8 to 72 characters (bcrypt only uses the first 72 bytes)
+Password	At least 8 characters, at most 72 bytes in UTF-8 (the bcrypt limit)
 Main menu
 text
 === Rental tracker ===
@@ -91,9 +92,9 @@ Alternatively, use the Compose configuration:
 
 sh
 docker compose build
-docker compose run --rm tracker
+docker compose run --rm app
 
-To check persistence, list an item, exit, and run the same command again. The item should still be in the inventory. Repeat after rebuilding the image. Keep the same volume name; removing the volume removes its database.
+To check persistence, list an item, exit, and run the same command again. The item should still be in the inventory. Repeat after rebuilding the image. Keep the same volume name; removing the volume removes its database and log.
 
 For an empty database in the same volume, pass another filename:
 
@@ -122,7 +123,14 @@ The seed script is intended for a fresh database. Existing application databases
 
 Logging
 
-Application logs go to stderr; menus and user messages go to stdout:
+Application logs go to stderr; menus and user messages go to stdout. If RENTAL_LOG_PATH is set, each log line is also appended to that file.
+
+With Compose, the named volume rental-data holds both the SQLite database and the application log. Their paths inside the container are set by RENTAL_DB_PATH and RENTAL_LOG_PATH in compose.yaml. To read the log:
+
+sh
+docker compose run --rm --entrypoint cat app /data/app.log
+
+When running locally, stderr can be redirected to a file:
 
 sh
 java -jar target/rental-tracker.jar 2> rental-tracker.log
@@ -161,6 +169,17 @@ Or on Linux/macOS:
 
 sh
 cp -R target/site/jacoco/. docs/coverage/
+CI pipeline
+
+The workflow in .github/workflows (GitHub Actions) runs on every push to any branch and on pull requests. The single job, build, runs on Ubuntu:
+
+Checks out a clean copy of the repository.
+Sets up Java 17 (Temurin) with the Maven cache.
+Runs mvn -B clean verify, which builds the project and runs the full test suite.
+Uploads the JaCoCo report as the jacoco-report artifact, even when an earlier step fails. Download it from the run page under the Actions tab. If the build stops before the report is generated, there is nothing to upload.
+
+main does not accept direct pushes. build is a required check, so a pull request with a failing test cannot be merged.
+
 Known limitations
 Passwords are read from standard input like any other line, so the terminal echoes them while they are typed.
 There is no password change, account deletion or lockout after failed logins.

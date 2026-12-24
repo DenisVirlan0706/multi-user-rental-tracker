@@ -1,5 +1,10 @@
 package infrastructure;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
@@ -8,7 +13,10 @@ import java.util.function.Consumer;
 
 /** Shared log format. Callers pass IDs and fixed error codes, never input or exception messages. */
 public final class AppLogger {
-    private static final AppLogger SHARED = new AppLogger(Clock.systemUTC(), line -> System.err.println(line));
+    private static final String LOG_PATH_ENV = "RENTAL_LOG_PATH";
+
+    private static final AppLogger SHARED =
+            new AppLogger(Clock.systemUTC(), outputFor(System.getenv(LOG_PATH_ENV)));
 
     private final Clock clock;
     private final Consumer<String> output;
@@ -21,7 +29,22 @@ public final class AppLogger {
     public static AppLogger get() {
         return SHARED;
     }
-
+    static Consumer<String> outputFor(String logPath) {
+        if (logPath == null || logPath.isBlank()) {
+            return line -> System.err.println(line);
+        }
+        Path file = Path.of(logPath).toAbsolutePath();
+        return line -> {
+            System.err.println(line);
+            try {
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, line + System.lineSeparator(), StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            } catch (IOException e) {
+                System.err.println("Could not write to the log file");
+            }
+        };
+    }
     public void info(String event, Map<String, ?> context) {
         write("INFO", event, context);
     }
