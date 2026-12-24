@@ -90,4 +90,8 @@ class AppLoggerTest {
     void doesNotThrowWhenFileCannotBeWritten(@TempDir Path dir) {
         assertDoesNotThrow(() -> AppLogger.outputFor(dir.toString()).accept("line"));
     }
+    @Test
+    void failsOnPurpose() {
+        org.junit.jupiter.api.Assertions.fail("Demo: the pipeline must block this PR");
+    }
 }
