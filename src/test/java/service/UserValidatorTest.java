@@ -81,7 +81,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
         @Test
         void rejectsTooLongPassword() {
-            assertEquals("Password must be at most 72 characters.", messageOf(GOOD_NAME, "a".repeat(73)));
+            assertEquals("Password must be at most 72 bytes.", messageOf(GOOD_NAME, "a".repeat(73)));
+        }
+
+        @Test
+        void rejectsPasswordOver72BytesWithFewerCharacters() {
+            assertEquals("Password must be at most 72 bytes.", messageOf(GOOD_NAME, "ș".repeat(37)));
         }
 
         @Test

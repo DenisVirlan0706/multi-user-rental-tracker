@@ -13,24 +13,24 @@ public class ItemValidator {
 
     public void validate(String name, String description, int costPerDay) {
         if (name == null || name.isBlank()) {
-            fail("name", "blank", "Item name cannot be empty.");
+            throw fail("name", "blank", "Item name cannot be empty.");
         }
         if (name.length() > MAX_NAME_LENGTH) {
-            fail("name", "too_long", "Item name is too long.");
+            throw fail("name", "too_long", "Item name is too long.");
         }
         if (description == null || description.isBlank()) {
-            fail("description", "blank", "Description cannot be empty.");
+            throw fail("description", "blank", "Description cannot be empty.");
         }
         if (description.length() > MAX_DESCRIPTION_LENGTH) {
-            fail("description", "too_long", "Description is too long.");
+            throw fail("description", "too_long", "Description is too long.");
         }
         if (costPerDay < 0) {
-            fail("cost_per_day", "negative", "Cost per day cannot be negative.");
+            throw fail("cost_per_day", "negative", "Cost per day cannot be negative.");
         }
     }
 
-    private static void fail(String field, String reason, String message) {
+    private static BusinessRuleException fail(String field, String reason, String message) {
         AppLogger.get().warn("validation.failed", Map.of("entity", "Item", "field", field, "reason", reason));
-        throw new BusinessRuleException(message);
+        return new BusinessRuleException(message);
     }
 }
