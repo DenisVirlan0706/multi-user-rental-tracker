@@ -87,7 +87,18 @@ class MainTest {
 
         assertEquals("/data/app.db", Main.pathFrom(args, envValue));
     }
+    @Test
+    void runReportsUnexpectedErrorWithExitCodeOne() {
+        String path = dir.resolve("unexpected.db").toString();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
 
+        int code = Main.run(path, null, print(out), print(err)); // null input makes ConsoleApp fail after the database opened
+
+        assertEquals(1, code);
+        assertEquals("Error: The application could not continue.", text(err).trim());
+        assertEquals("", text(out));
+    }
     @Test
     void pathFromPrefersArgumentOverEnvironmentValue() {
         String[] args = new String[]{"custom.db"};
