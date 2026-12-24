@@ -4,6 +4,7 @@ services:
     image: rental-tracker
     environment:
       RENTAL_DB_PATH: /data/app.db
+      RENTAL_LOG_PATH: /data/app.log
     stdin_open: true
     tty: true
     volumes:
